@@ -16,8 +16,34 @@ export function codigoSala() {
   return c;
 }
 
+// ---- Conexión directa entre jugadores (WebRTC) ----
+// Supabase se usa solo para "presentar" a cada par de jugadores; después las posiciones viajan
+// directo de un computador a otro, sin límite de mensajes (30 por segundo en vez de 10).
+// Si un par no logra conectarse, o se corta, ese par sigue por Supabase como siempre.
+// Se puede apagar abriendo el juego con  ?directo=no
+export const HZ_DIRECTO = 30;
+const DIRECTO_ACTIVO = typeof RTCPeerConnection !== 'undefined'
+  && new URLSearchParams(location.search).get('directo') !== 'no';
+const ICE = [{ urls: 'stun:stun.l.google.com:19302' }];   // solo le dice a cada PC su dirección pública
+const VIVO_MS = 1600;         // sin respuesta en este tiempo, el canal directo se da por caído
+const PLAZO_CONEXION = 25000;  // pasado este tiempo sin conectar se muestra "por servidor"
+
+// espera a que el navegador termine de juntar sus direcciones posibles (o un máximo de 2,5 s)
+function esperarIce(pc) {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((ok) => {
+    const fin = () => { clearTimeout(to); pc.removeEventListener('icegatheringstatechange', rev); ok(); };
+    const rev = () => { if (pc.iceGatheringState === 'complete') fin(); };
+    const to = setTimeout(fin, 2500);
+    pc.addEventListener('icegatheringstatechange', rev);
+  });
+}
+
 export class Red {
   constructor() {
+    this.pares = new Map();      // id del otro jugador -> { pc, dc, ... }
+    this.visto = new Map();      // id -> cuándo lo vi por primera vez en la sala
+    this.firmaPares = '';
     this.miId = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random())).slice(0, 12);
     this.canal = null;
     this.codigo = null;
@@ -49,9 +75,12 @@ export class Red {
     // confirma un momento después que de verdad ya no está antes de darlo por ido.
     canal.on('presence', { event: 'leave' }, ({ key }) => {
       setTimeout(() => {
-        if (this.canal === canal && !canal.presenceState()[key]) this.alSalir(key);
+        if (this.canal === canal && !canal.presenceState()[key]) { this.cerrarPar(key); this.visto.delete(key); this.alSalir(key); }
       }, 1500);
     });
+    canal.on('broadcast', { event: 'rtc' }, ({ payload }) => this.alSenal(payload));
+    clearInterval(this.relojPares);
+    if (DIRECTO_ACTIVO) this.relojPares = setInterval(() => this.revisarPares(), 500);
     canal.on('broadcast', { event: 'inicio' }, ({ payload }) => this.alIniciar(payload));
     canal.on('broadcast', { event: 'e' }, ({ payload }) => this.alEstado(payload));
     canal.on('broadcast', { event: 'fin' }, ({ payload }) => this.alFin(payload));
@@ -77,7 +106,130 @@ export class Red {
       // anfitrión = quien creó la sala. (Antes se decidía solo por la hora de entrada, que depende
       // del reloj de cada PC: con un reloj adelantado, el creador podía no quedar como anfitrión.)
       .sort((a, b) => (b.creador ? 1 : 0) - (a.creador ? 1 : 0) || a.t - b.t || (a.id < b.id ? -1 : 1));
+    // conexión directa con cada jugador de la sala (la inicia el de id menor, así no se cruzan)
+    if (DIRECTO_ACTIVO) {
+      const ahora = performance.now();
+      for (const j of this.lista) {
+        if (j.id === this.miId || j.version !== this.perfil?.version) continue;
+        if (!this.visto.has(j.id)) this.visto.set(j.id, ahora);
+        if (!this.pares.has(j.id) && this.miId < j.id) this.conectarPar(j.id);
+      }
+    }
     this.alCambiarSala(this.lista);
+  }
+
+  // ---------- conexión directa ----------
+  senal(para, m) { this.canal?.send({ type: 'broadcast', event: 'rtc', payload: { de: this.miId, para, ...m } }); }
+
+  nuevoPar(id, iniciador, intentos = 0) {
+    this.cerrarPar(id);
+    const pc = new RTCPeerConnection({ iceServers: ICE });
+    const par = { id, pc, dc: null, iniciador, intentos, n: Math.random().toString(36).slice(2, 8),
+      tCreado: performance.now(), ultEco: 0, rtt: null, seq: 0, huboConexion: false };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') par.ultEco = 0;
+    };
+    this.pares.set(id, par);
+    return par;
+  }
+
+  prepararDc(par, dc) {
+    par.dc = dc;
+    dc.onmessage = (ev) => {
+      if (this.pares.get(par.id) !== par || this.sordo) return;
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.k != null) { try { dc.send('{"q":' + (+m.k) + ',"h":' + (+m.h || 0) + '}'); } catch { /* */ } return; }
+      if (m.q != null) {       // respuesta a mi "ping": el canal funciona en los dos sentidos
+        par.ultEco = performance.now(); par.rtt = par.ultEco - m.h; par.huboConexion = true; par.intentos = 0;
+        return;
+      }
+      if (m.i === par.id) this.alEstado(m);
+    };
+  }
+
+  async conectarPar(id, intentos = 0) {
+    const par = this.nuevoPar(id, true, intentos);
+    try {
+      this.prepararDc(par, par.pc.createDataChannel('e', { ordered: false, maxRetransmits: 0 }));
+      await par.pc.setLocalDescription(await par.pc.createOffer());
+      await esperarIce(par.pc);
+      if (this.pares.get(id) !== par) return;
+      this.senal(id, { tipo: 'oferta', n: par.n, sdp: par.pc.localDescription.sdp });
+    } catch { /* se reintenta en revisarPares */ }
+  }
+
+  async alSenal(m) {
+    if (!DIRECTO_ACTIVO || !m || m.para !== this.miId || typeof m.de !== 'string' || typeof m.sdp !== 'string') return;
+    try {
+      if (m.tipo === 'oferta') {
+        const previo = this.pares.get(m.de);
+        if (previo && previo.n === m.n) return;
+        const par = this.nuevoPar(m.de, false);
+        par.n = m.n;
+        par.pc.ondatachannel = (ev) => this.prepararDc(par, ev.channel);
+        await par.pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+        await par.pc.setLocalDescription(await par.pc.createAnswer());
+        await esperarIce(par.pc);
+        if (this.pares.get(m.de) !== par) return;
+        this.senal(m.de, { tipo: 'respuesta', n: par.n, sdp: par.pc.localDescription.sdp });
+      } else if (m.tipo === 'respuesta') {
+        const par = this.pares.get(m.de);
+        if (par && par.iniciador && par.n === m.n && par.pc.signalingState === 'have-local-offer')
+          await par.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp });
+      }
+    } catch { /* si falla, ese par sigue por Supabase */ }
+  }
+
+  cerrarPar(id) {
+    const par = this.pares.get(id); if (!par) return;
+    this.pares.delete(id);
+    try { par.dc?.close(); } catch { /* */ }
+    try { par.pc.close(); } catch { /* */ }
+  }
+
+  vivo(id) {
+    const par = this.pares.get(id);
+    return !!par && par.dc?.readyState === 'open' && performance.now() - par.ultEco < VIVO_MS;
+  }
+
+  // 'directo' | 'conectando' | 'servidor'  (null si la conexión directa está apagada)
+  estadoPar(id) {
+    if (!DIRECTO_ACTIVO) return null;
+    if (this.vivo(id)) return 'directo';
+    return performance.now() - (this.visto.get(id) ?? 0) < PLAZO_CONEXION ? 'conectando' : 'servidor';
+  }
+
+  todosDirectos(ids) { return ids.length > 0 && ids.every(id => this.vivo(id)); }
+
+  // cada medio segundo: "ping" por cada canal abierto, reintentos, y aviso a la sala si algo cambió
+  revisarPares() {
+    const ahora = performance.now();
+    for (const par of [...this.pares.values()]) {
+      if (par.dc?.readyState === 'open') {
+        try { par.dc.send('{"k":' + (++par.seq) + ',"h":' + ahora.toFixed(1) + '}'); } catch { /* */ }
+      }
+      if (!par.iniciador || this.vivo(par.id)) continue;
+      // el que inició la conexión es quien reintenta: enseguida si se cayó una que funcionaba,
+      // 3 veces cada 10 s si nunca abrió, y después una vez cada 45 s
+      const espera = par.huboConexion ? 3000 : par.intentos < 3 ? 10000 : 45000;
+      if (ahora - Math.max(par.tCreado, par.ultEco) > espera) {
+        par.huboConexion = false;
+        this.conectarPar(par.id, par.intentos + 1);
+      }
+    }
+    let firma = '';
+    for (const j of this.lista) if (j.id !== this.miId) firma += j.id + this.estadoPar(j.id) + ';';
+    if (firma !== this.firmaPares) { this.firmaPares = firma; if (this.canal) this.alCambiarSala(this.lista); }
+  }
+
+  // posición por los canales directos que estén funcionando
+  enviarDirecto(e) {
+    if (!this.pares.size) return;
+    const s = JSON.stringify(e);
+    for (const par of this.pares.values()) {
+      const dc = par.dc;
+      if (dc && dc.readyState === 'open' && dc.bufferedAmount < 65536) { try { dc.send(s); } catch { /* */ } }
+    }
   }
 
   get esAnfitrion() { return this.lista.length > 0 && this.lista[0].id === this.miId; }
@@ -121,6 +273,9 @@ export class Red {
   }
 
   async salir() {
+    clearInterval(this.relojPares);
+    for (const id of [...this.pares.keys()]) this.cerrarPar(id);
+    this.visto.clear(); this.firmaPares = '';
     if (!this.canal) return;
     const sb = await supabase();
     try { await this.canal.untrack(); } catch { /* */ }
@@ -173,7 +328,7 @@ export class KartRemoto {
     this.jitter = Math.max(Math.min(350, d - this.desfase), this.jitter * 0.995);
     if (ult) {
       const dt = te - ult.t;
-      if (dt < 1500) this.intervalo += (Math.max(40, Math.min(700, dt)) - this.intervalo) * 0.1;
+      if (dt < 1500) this.intervalo += (Math.max(16, Math.min(700, dt)) - this.intervalo) * 0.1;
       // salto grande (se reubicó con R): no interpolar a través de la pista
       if (Math.hypot(e.x - ult.x, e.y - ult.y) > 6 || dt > 1500) { this.buf.length = 0; this.tRep = null; }
     }

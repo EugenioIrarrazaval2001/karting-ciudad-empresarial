@@ -12,7 +12,7 @@ import { HUD } from './hud.js';
 import { Bot, personalidades } from './bots.js';
 import { Cronometro, fmt, fmtMs, difS } from './carrera.js';
 import { guardarResultado, obtenerRecords, mejoresPersonales } from './records.js';
-import { Red, KartRemoto, codigoSala, hzEnvio } from './red.js';
+import { Red, KartRemoto, codigoSala, hzEnvio, HZ_DIRECTO } from './red.js';
 import { multijugadorDisponible, redLocal } from './supa.js';
 
 const $ = (id) => document.getElementById(id);
@@ -400,15 +400,16 @@ function bucle(t) {
 
 // Tecla F3: muestra arriba al centro los cuadros por segundo y cuánto tarda cada parte del juego.
 // Sirve para saber de dónde viene un "lag": del PC (cuadros bajos) o de la red (envíos).
-const DIAG = { on: false, t: 0, n: 0, fis: 0, vis: 0, dib: 0, peor: 0, envios: 0 };
+const DIAG = { on: false, t: 0, n: 0, fis: 0, vis: 0, dib: 0, peor: 0, envios: 0, directos: 0 };
+const IDS_RED = [];
 function diagnostico(bruto, fis, vis, dib) {
   if (!DIAG.on) return;
   DIAG.t += bruto; DIAG.n++; DIAG.fis += fis; DIAG.vis += vis; DIAG.dib += dib; DIAG.peor = Math.max(DIAG.peor, bruto * 1000);
   if (DIAG.t < 1) return;
   const n = DIAG.n, r = escena.renderer;
   $('diag').textContent = `${Math.round(n / DIAG.t)} cuadros/s · peor cuadro ${DIAG.peor.toFixed(0)} ms · física ${(DIAG.fis / n).toFixed(1)} ms · pantalla ${(DIAG.vis / n).toFixed(1)} ms · dibujo ${(DIAG.dib / n).toFixed(1)} ms`
-    + ` · ${r.domElement.width}×${r.domElement.height} · calidad ${escena.calidad}/3 · ${J.part.length} karts · envíos ${DIAG.envios}/s · v${CONFIG.VERSION}`;
-  DIAG.t = 0; DIAG.n = 0; DIAG.fis = 0; DIAG.vis = 0; DIAG.dib = 0; DIAG.peor = 0; DIAG.envios = 0;
+    + ` · ${r.domElement.width}×${r.domElement.height} · calidad ${escena.calidad}/3 · ${J.part.length} karts · envíos servidor ${DIAG.envios}/s · directos ${DIAG.directos}/s · v${CONFIG.VERSION}`;
+  DIAG.t = 0; DIAG.n = 0; DIAG.fis = 0; DIAG.vis = 0; DIAG.dib = 0; DIAG.peor = 0; DIAG.envios = 0; DIAG.directos = 0;
 }
 
 function pasoFisico(h) {
@@ -626,13 +627,20 @@ function visual(dt, alfa = 1) {
 
   // ---- red ----
   if (J.modo === 'multi' && (J.estado === 'carrera' || J.estado === 'cuenta' || J.estado === 'resultados')) {
-    J.envioT += dt;
-    if (J.envioT >= 1 / hzEnvio(personas())) {
-      J.envioT = 0; DIAG.envios++;
-      red.enviarEstado({ i: red.miId, c: J.carreraId, t: Math.round(performance.now()), x: +fis.x.toFixed(2), y: +fis.y.toFixed(2), p: +fis.psi.toFixed(3),
+    J.envioT += dt; J.envioDirT = (J.envioDirT || 0) + dt;
+    // Si TODOS los demás jugadores me reciben por conexión directa, por Supabase va solo 1 mensaje
+    // por segundo (de resguardo); si alguno no, Supabase sigue al ritmo de siempre para él.
+    IDS_RED.length = 0;
+    for (const p of J.part) if (p.tipo === 'remoto' && !p.esBot && !p.abandono) IDS_RED.push(p.id);
+    const hzServidor = red.todosDirectos(IDS_RED) ? 1 : hzEnvio(personas());
+    const porDirecto = J.envioDirT >= 0.9 / HZ_DIRECTO, porServidor = J.envioT >= 1 / hzServidor;
+    if (porDirecto || porServidor) {
+      const msj = { i: red.miId, c: J.carreraId, t: Math.round(performance.now()), x: +fis.x.toFixed(2), y: +fis.y.toFixed(2), p: +fis.psi.toFixed(3),
         v: +fis.u.toFixed(2), d: +fis.delta.toFixed(3), pr: +c.prog.toFixed(1), f: c.terminado ? 1 : 0,
         ...(c.terminado ? { tt: c.total, mv: c.mejor } : {}),
-        ...(J.anfitrionCarrera === red.miId ? { b: estadoBots() } : {}) });
+        ...(J.anfitrionCarrera === red.miId ? { b: estadoBots() } : {}) };
+      if (porDirecto) { J.envioDirT = 0; DIAG.directos++; red.enviarDirecto(msj); }
+      if (porServidor) { J.envioT = 0; DIAG.envios++; red.enviarEstado(msj); }
     }
   }
   // resultados en vivo
@@ -903,6 +911,7 @@ function configurarRed() {
     lista.forEach((j, i) => {
       const li = document.createElement('li');
       li.textContent = '• ' + j.nombre + (i === 0 ? '  (anfitrión)' : '') + (j.id === red.miId ? '  ← tú' : '') + (j.enCarrera ? '  · en carrera' : '')
+        + (j.id === red.miId ? '' : ({ directo: '  · conexión directa', conectando: '  · conectando…', servidor: '  · por servidor' })[red.estadoPar(j.id)] || '')
         + (j.version !== CONFIG.VERSION ? `  ⚠ otra versión (${j.version || 'antigua'}): debe recargar con Ctrl+F5` : '');
       if (j.version !== CONFIG.VERSION) li.style.color = '#ffb347';
       ul.appendChild(li);
