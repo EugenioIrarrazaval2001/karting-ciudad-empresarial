@@ -57,8 +57,13 @@ export class Sonido {
     this.tema = null; this.paso = 0; this.siguiente = 0;
   }
 
+  // Pestaña oculta o ventana minimizada: se detiene TODO el sonido (música y motor).
+  // Al volver, sigue donde estaba.
+  suspender() { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); }
+  reanudar() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
+
   iniciar() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume(); return; }
     const ctx = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.master = ctx.createGain(); this.master.gain.value = 0.9;
     const comp = ctx.createDynamicsCompressor();

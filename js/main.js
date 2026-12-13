@@ -72,7 +72,7 @@ async function iniciar() {
     J.estado = 'menu';
     // para depurar / probar desde la consola: KH.simular(segundos, fnEntrada)
     window.KH = {
-      J, pista, escena, controles,
+      J, pista, escena, controles, sonido,
       simular(seg, fnEntrada = null) {
         const pasos = Math.round(seg / H);
         for (let i = 0; i < pasos; i++) {
@@ -694,6 +694,8 @@ function configurarUI() {
     },
   };
   document.addEventListener('visibilitychange', () => {
+    // sin sonido mientras el juego no está a la vista (cambiaste de pestaña o minimizaste)
+    if (document.hidden) sonido.suspender(); else sonido.reanudar();
     if (document.hidden && J.modo === 'solo' && (J.estado === 'carrera' || J.estado === 'cuenta') && !J.pausa) abrirPausa();
   });
 }
