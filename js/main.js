@@ -29,7 +29,7 @@ const J = {
   estado: 'cargando',   // menu | cuenta | carrera | resultados
   modo: 'demo',         // demo | solo | multi
   pausa: false,         // simulación detenida (solo)
-  menuAbierto: false,   // pausa abierta en multi (la simulación sigue)
+  menuAbierto: false,   // (ya no se usa: en multijugador la pausa es para todos)
   camara: localStorage.getItem('kh_camara') || 'piloto',
   part: [],             // participantes
   yo: null,
@@ -446,7 +446,7 @@ function visual(dt, alfa = 1) {
   hud.tick(dt);
   // remotos (predicción + corrección suave)
   if (J.modo === 'multi') {
-    for (const p of J.part) if (p.tipo === 'remoto') p.obj.actualizar(ahora, dt);
+    if (!J.pausa) for (const p of J.part) if (p.tipo === 'remoto') p.obj.actualizar(ahora, dt);
   }
   // modelos
   for (const p of J.part) {
@@ -660,8 +660,9 @@ function configurarUI() {
 
   // pausa
   $('b-continuar').onclick = () => cerrarPausa();
-  $('b-reiniciar').onclick = () => { cerrarPausa(); if (J.modo === 'solo') iniciarSolo(J.config); };
-  $('b-abandonar').onclick = async () => { cerrarPausa(); if (J.modo === 'multi') { await red.salir(); } volverAlMenu(); };
+  const salirPausaLocal = () => { clearTimeout(J.timerReanudar); J.reanudando = false; J.pausa = false; mostrar(null); };
+  $('b-reiniciar').onclick = () => { salirPausaLocal(); if (J.modo === 'solo') iniciarSolo(J.config); };
+  $('b-abandonar').onclick = async () => { salirPausaLocal(); if (J.modo === 'multi') { await red.salir(); } volverAlMenu(); };
   $('in-musica').oninput = (e) => { sonido.volMusica = e.target.value / 100; sonido.aplicarVolumen(); };
   $('in-efectos').oninput = (e) => { sonido.volEfectos = e.target.value / 100; sonido.aplicarVolumen(); };
   // calidad gráfica: siempre automática, parte en el máximo (se borran ajustes manuales antiguos)
@@ -690,7 +691,9 @@ function configurarUI() {
     KeyM: () => { const on = sonido.alternarMusica(); if (J.modo !== 'demo') hud.mensaje(on ? 'Música ON' : 'Música OFF', 1); },
     KeyR: () => reubicar(),
     Escape: () => {
-      if (J.estado === 'cuenta' || J.estado === 'carrera') { J.pausa || J.menuAbierto ? cerrarPausa() : abrirPausa(); }
+      if (J.estado !== 'cuenta' && J.estado !== 'carrera') return;
+      if (J.reanudando || !J.pausa) abrirPausa();   // en la cuenta 3-2-1, Esc vuelve a pausar
+      else cerrarPausa();
     },
   };
   document.addEventListener('visibilitychange', () => {
@@ -700,13 +703,57 @@ function configurarUI() {
   });
 }
 
+// ---- pausa ----
+// Un jugador: se congela todo. Multijugador: quien aprieta Esc pausa a TODOS (se congelan los karts
+// y los relojes de todos); cualquiera puede continuar, y al continuar hay una cuenta 3-2-1 común.
+const CUENTA_REANUDAR = 3;
+
 function abrirPausa() {
-  if (J.modo === 'solo') J.pausa = true; else J.menuAbierto = true;
-  $('b-reiniciar').classList.toggle('oculto', J.modo !== 'solo');
-  mostrar('p-pausa');
-  if (J.pausa) sonido.silenciarTodo();
+  if (J.modo === 'multi') red.enviarPausa({ carreraId: J.carreraId, accion: 'pausar', nombre: miNombre() });
+  pausarLocal(J.modo === 'multi' ? 'ti' : null);
 }
-function cerrarPausa() { J.pausa = false; J.menuAbierto = false; mostrar(null); tUltimoCuadro = performance.now(); }
+
+function pausarLocal(quien) {
+  clearTimeout(J.timerReanudar); J.reanudando = false;
+  J.pausa = true;
+  $('b-reiniciar').classList.toggle('oculto', J.modo !== 'solo');
+  $('pausa-quien').textContent = quien ? `Pausado por ${quien} · la carrera está detenida para todos` : '';
+  mostrar('p-pausa');
+  sonido.silenciarTodo();
+}
+
+function cerrarPausa() {
+  if (J.modo === 'multi') {
+    red.enviarPausa({ carreraId: J.carreraId, accion: 'continuar', nombre: miNombre() });
+    reanudarConCuenta();
+  } else {
+    J.pausa = false; mostrar(null); tUltimoCuadro = performance.now();
+  }
+}
+
+function reanudarConCuenta(quien) {
+  if (!J.pausa || J.reanudando) return;
+  J.reanudando = true;
+  mostrar(null);
+  let n = CUENTA_REANUDAR;
+  const paso = () => {
+    if (!J.reanudando) return;                       // alguien volvió a pausar
+    if (n > 0) {
+      hud.mensaje((quien && n === CUENTA_REANUDAR ? `${quien} continuó · ` : '') + `Seguimos en ${n}…`, 1.05, '#ffcf33');
+      sonido.pitido(false); n--;
+      J.timerReanudar = setTimeout(paso, 1000);
+      return;
+    }
+    J.reanudando = false; J.pausa = false;
+    tUltimoCuadro = performance.now(); acumulado = 0;
+    // los rivales retoman la predicción desde ahora (no "saltan" por el tiempo que estuvo en pausa)
+    const ahora = performance.now();
+    for (const p of J.part) if (p.tipo === 'remoto' && p.obj.base) p.obj.base.t = ahora;
+    hud.mensaje('¡SEGUIMOS!', 0.8, '#25ff6a');
+    sonido.pitido(true);
+  };
+  paso();
+}
 
 function volverAlMenu() {
   hud.mostrar(false);
@@ -718,7 +765,7 @@ function volverAlMenu() {
 // R: como un comisario de pista. Te deja sobre la línea central mirando hacia adelante,
 // pero te retiene detenido CONFIG.PENALIZACION_R segundos mientras el reloj sigue corriendo.
 function reubicar() {
-  if (!J.yo || J.estado !== 'carrera' || J.yo.cron.terminado || J.yo.penal > 0) return;
+  if (!J.yo || J.estado !== 'carrera' || J.pausa || J.yo.cron.terminado || J.yo.penal > 0) return;
   J.yo.penal = CONFIG.PENALIZACION_R;
   J.yo.reubicaciones = (J.yo.reubicaciones || 0) + 1;
   const fis = J.yo.obj;
@@ -760,6 +807,14 @@ function configurarRed() {
     if (J.modo !== 'multi' || r.carreraId !== J.carreraId) return;
     const p = J.part.find(x => x.id === r.i);
     if (p && p.tipo === 'remoto') { p.obj.terminado = true; p.obj.total = r.total; p.obj.mejor = r.mejor; }
+  };
+  // pausa compartida (solo afecta a quienes están corriendo esta misma carrera)
+  red.alPausa = (m) => {
+    if (J.modo !== 'multi' || m.carreraId !== J.carreraId) return;
+    if (J.estado !== 'cuenta' && J.estado !== 'carrera') return;
+    const quien = String(m.nombre || '?').slice(0, 20);
+    if (m.accion === 'pausar') pausarLocal(quien);
+    else if (m.accion === 'continuar') reanudarConCuenta(quien);
   };
   red.alSalir = (id) => {
     const p = J.part.find(x => x.id === id);

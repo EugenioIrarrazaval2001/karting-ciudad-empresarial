@@ -27,6 +27,7 @@ export class Red {
     this.alEstado = () => {};
     this.alFin = () => {};
     this.alSalir = () => {};
+    this.alPausa = () => {};
     this.lista = [];
     this.perfil = null;
   }
@@ -46,6 +47,7 @@ export class Red {
     canal.on('broadcast', { event: 'inicio' }, ({ payload }) => this.alIniciar(payload));
     canal.on('broadcast', { event: 'e' }, ({ payload }) => this.alEstado(payload));
     canal.on('broadcast', { event: 'fin' }, ({ payload }) => this.alFin(payload));
+    canal.on('broadcast', { event: 'pausa' }, ({ payload }) => this.alPausa(payload));
     this.canal = canal;
     await new Promise((ok, mal) => {
       const to = setTimeout(() => mal(new Error('Tiempo de espera agotado al conectar')), 12000);
@@ -91,6 +93,8 @@ export class Red {
 
   enviarEstado(e) { this.canal?.send({ type: 'broadcast', event: 'e', payload: e }); }
   enviarFin(r) { this.canal?.send({ type: 'broadcast', event: 'fin', payload: r }); }
+  // pausa compartida: { carreraId, accion: 'pausar' | 'continuar', nombre }
+  enviarPausa(m) { this.canal?.send({ type: 'broadcast', event: 'pausa', payload: m }); }
 
   async salir() {
     if (!this.canal) return;
