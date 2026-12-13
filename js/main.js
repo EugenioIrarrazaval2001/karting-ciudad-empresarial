@@ -533,7 +533,8 @@ function visual(dt, alfa = 1) {
     if (J.envioT >= 1 / hzEnvio(J.part.length)) {
       J.envioT = 0;
       red.enviarEstado({ i: red.miId, c: J.carreraId, x: +fis.x.toFixed(2), y: +fis.y.toFixed(2), p: +fis.psi.toFixed(3),
-        v: +fis.u.toFixed(2), d: +fis.delta.toFixed(3), pr: +c.prog.toFixed(1), f: c.terminado ? 1 : 0 });
+        v: +fis.u.toFixed(2), d: +fis.delta.toFixed(3), pr: +c.prog.toFixed(1), f: c.terminado ? 1 : 0,
+        ...(c.terminado ? { tt: c.total, mv: c.mejor } : {}) });
     }
   }
   // resultados en vivo
@@ -795,7 +796,9 @@ function configurarRed() {
       : `Esperando a que ${lista[0]?.nombre ?? 'el anfitrión'} inicie la carrera…`;
   };
   red.alIniciar = (payload) => {
-    if (J.estado === 'cuenta' || J.estado === 'carrera') return;
+    if (payload.carreraId === J.carreraId) return;                          // repetido
+    if (!Array.isArray(payload.grilla) || !payload.grilla.includes(red.miId)) return;   // no estoy en esa carrera
+    if (J.estado === 'eleccion' || J.estado === 'cuenta' || J.estado === 'carrera') return;
     iniciarMulti(payload);
   };
   red.alEstado = (e) => {
@@ -815,6 +818,9 @@ function configurarRed() {
   red.alPausa = (m) => {
     if (J.modo !== 'multi' || m.carreraId !== J.carreraId) return;
     if (J.estado !== 'cuenta' && J.estado !== 'carrera') return;
+    J.pausasVistas = J.pausasVistas || new Set();
+    if (m.id && J.pausasVistas.has(m.id)) return;                            // repetido
+    if (m.id) J.pausasVistas.add(m.id);
     const quien = String(m.nombre || '?').slice(0, 20);
     if (m.accion === 'pausar') pausarLocal(quien);
     else if (m.accion === 'continuar') reanudarConCuenta(quien);

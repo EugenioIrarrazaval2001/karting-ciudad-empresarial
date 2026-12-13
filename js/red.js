@@ -38,6 +38,7 @@ export class Red {
     if (!sb) throw new Error('Supabase no está configurado');
     this.codigo = codigo.toUpperCase();
     this.tJoin = Date.now();
+    this.enCarrera = false;
     this.perfil = perfil;
     const canal = sb.channel('kh-sala-' + this.codigo, {
       config: { broadcast: { self: false, ack: false }, presence: { key: this.miId } },
@@ -61,7 +62,8 @@ export class Red {
       canal.subscribe(async (st) => {
         if (st === 'SUBSCRIBED') {
           clearTimeout(to);
-          await canal.track({ ...perfil, t: this.tJoin, enCarrera: false });
+          // también se llama al RECONECTAR: reanunciarse con el estado actual (en carrera o no)
+          await canal.track({ ...perfil, t: this.tJoin, enCarrera: !!this.enCarrera });
           ok();
         } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { clearTimeout(to); mal(new Error(st)); }
       });
@@ -71,7 +73,7 @@ export class Red {
   sincronizar() {
     if (!this.canal) return;
     const st = this.canal.presenceState();
-    this.lista = Object.entries(st).map(([id, metas]) => ({ id, ...metas[0] }))
+    this.lista = Object.entries(st).map(([id, metas]) => ({ id, ...metas[metas.length - 1] }))   // la más reciente
       .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
     this.alCambiarSala(this.lista);
   }
@@ -79,13 +81,15 @@ export class Red {
   get esAnfitrion() { return this.lista.length > 0 && this.lista[0].id === this.miId; }
 
   async marcarEnCarrera(v) {
+    this.enCarrera = v;
     if (this.canal) await this.canal.track({ ...this.perfil, t: this.tJoin, enCarrera: v }).catch(() => {});
   }
 
   // El anfitrión arma la grilla y reparte un color al azar distinto a cada jugador;
   // todos usan esa misma asignación, así cada kart se ve del mismo color en todas las pantallas.
   iniciar(paleta, vueltas) {
-    const jugadores = this.lista.filter(j => !j.enCarrera).slice(0, CONFIG.MAX_JUGADORES);
+    // fuera quedan los que siguen en otra carrera / resultados; el anfitrión siempre entra
+    const jugadores = this.lista.filter(j => !j.enCarrera || j.id === this.miId).slice(0, CONFIG.MAX_JUGADORES);
     const colores = paleta.slice();
     for (let i = colores.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [colores[i], colores[k]] = [colores[k], colores[i]]; }
     const payload = {
@@ -94,14 +98,21 @@ export class Red {
       grilla: jugadores.map(j => j.id),
       perfiles: Object.fromEntries(jugadores.map((j, i) => [j.id, { nombre: j.nombre, color: colores[i % colores.length] }])),
     };
-    this.canal.send({ type: 'broadcast', event: 'inicio', payload });
+    this.enviarVarias('inicio', payload);
     this.alIniciar(payload);
   }
 
   enviarEstado(e) { this.canal?.send({ type: 'broadcast', event: 'e', payload: e }); }
-  enviarFin(r) { this.canal?.send({ type: 'broadcast', event: 'fin', payload: r }); }
+  enviarFin(r) { this.enviarVarias('fin', r); }
   // pausa compartida: { carreraId, accion: 'pausar' | 'continuar', nombre }
-  enviarPausa(m) { this.canal?.send({ type: 'broadcast', event: 'pausa', payload: m }); }
+  enviarPausa(m) { this.enviarVarias('pausa', { ...m, id: Math.random().toString(36).slice(2, 10) }); }
+
+  // Los mensajes por broadcast no tienen confirmación de llegada: los importantes (inicio, pausa,
+  // fin) se mandan 3 veces en ~1 s y quien los recibe ignora los repetidos.
+  enviarVarias(evento, payload) {
+    const canal = this.canal; if (!canal) return;
+    for (const ms of [0, 350, 900]) setTimeout(() => { if (this.canal === canal) canal.send({ type: 'broadcast', event: evento, payload }); }, ms);
+  }
 
   async salir() {
     if (!this.canal) return;
@@ -165,6 +176,7 @@ export class KartRemoto {
     this.base = nuevo;
     this.prog = e.pr;
     if (e.f) this.terminado = true;
+    if (e.tt != null) { this.total = e.tt; this.mejor = e.mv; }   // tiempo final (respaldo del aviso 'fin')
     this.ultimo = ahora;
   }
 

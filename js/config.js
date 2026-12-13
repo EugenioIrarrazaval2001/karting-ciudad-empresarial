@@ -12,7 +12,7 @@ export const CONFIG = {
   VUELTAS: 10,               // vueltas por defecto (se cambian en el menú, de 1 a 50)
   MAX_JUGADORES: 8,          // por sala multijugador
   PENALIZACION_R: 2.0,       // segundos detenido al reubicarse con R (el reloj sigue corriendo)
-  VERSION: '1.8.1',
+  VERSION: '1.8.2',
 };
 
 export const hayOnline = () => !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
