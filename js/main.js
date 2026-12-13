@@ -629,7 +629,7 @@ function visual(dt, alfa = 1) {
     J.envioT += dt;
     if (J.envioT >= 1 / hzEnvio(personas())) {
       J.envioT = 0; DIAG.envios++;
-      red.enviarEstado({ i: red.miId, c: J.carreraId, x: +fis.x.toFixed(2), y: +fis.y.toFixed(2), p: +fis.psi.toFixed(3),
+      red.enviarEstado({ i: red.miId, c: J.carreraId, t: Math.round(performance.now()), x: +fis.x.toFixed(2), y: +fis.y.toFixed(2), p: +fis.psi.toFixed(3),
         v: +fis.u.toFixed(2), d: +fis.delta.toFixed(3), pr: +c.prog.toFixed(1), f: c.terminado ? 1 : 0,
         ...(c.terminado ? { tt: c.total, mv: c.mejor } : {}),
         ...(J.anfitrionCarrera === red.miId ? { b: estadoBots() } : {}) });
@@ -868,9 +868,6 @@ function reanudarConCuenta(quien) {
     }
     J.reanudando = false; J.pausa = false;
     tUltimoCuadro = performance.now(); acumulado = 0;
-    // los rivales retoman la predicción desde ahora (no "saltan" por el tiempo que estuvo en pausa)
-    const ahora = performance.now();
-    for (const p of J.part) if (p.tipo === 'remoto' && p.obj.base) p.obj.base.t = ahora;
     hud.mensaje('¡SEGUIMOS!', 0.8, '#25ff6a');
     sonido.pitido(true);
   };
@@ -945,7 +942,7 @@ function configurarRed() {
         const pb = J.part.find(x => x.id === 'bot' + b[0]);
         if (!pb || pb.tipo !== 'remoto') continue;
         pb.abandono = false;
-        pb.obj.recibir({ x: b[1], y: b[2], p: b[3], v: b[4], d: b[5], pr: b[6], f: b[7], ...(b[7] ? { tt: b[8], mv: b[9] } : {}) }, ahora);
+        pb.obj.recibir({ t: e.t, x: b[1], y: b[2], p: b[3], v: b[4], d: b[5], pr: b[6], f: b[7], ...(b[7] ? { tt: b[8], mv: b[9] } : {}) }, ahora);
       }
     }
   };

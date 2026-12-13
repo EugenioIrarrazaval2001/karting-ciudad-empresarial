@@ -130,72 +130,100 @@ export class Red {
 }
 
 const angDif = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
-const ADELANTO = 0.06;   // s: compensa el retraso típico de la red
 
-// Kart remoto con predicción ("dead reckoning"): desde el último estado recibido se proyecta
-// dónde va AHORA usando su velocidad y su giro (avanza en arco). Cuando llega un estado nuevo,
-// la diferencia entre lo dibujado y lo real se corrige suavemente en ~0,15 s, sin saltos.
+// Kart de otro jugador (o un bot que maneja el anfitrión).
+//
+// Se dibuja con un pequeño retraso (~0,15–0,25 s) INTERPOLANDO entre posiciones que ya llegaron,
+// en vez de adivinar dónde va ahora. Así el movimiento es continuo aunque los mensajes lleguen
+// solo 10 veces por segundo y con demoras irregulares:
+//   - cada mensaje trae la hora del emisor (t): se interpola en la línea de tiempo del emisor,
+//     no según cuándo llegó cada mensaje (eso es lo que antes producía los saltos);
+//   - el retraso se adapta solo: crece si la conexión llega a tirones y baja cuando mejora;
+//   - entre dos posiciones se usa una curva que respeta la velocidad y el rumbo de cada una;
+//   - si se acaban los datos, sigue en línea recta un momento (máx. 0,25 s) y luego espera.
 export class KartRemoto {
   constructor(id, nombre, color) {
     this.id = id; this.nombre = nombre; this.color = color;
-    this.base = null;                         // último estado recibido
+    this.buf = [];                            // posiciones recibidas, ordenadas por hora del emisor
+    this.base = null;                         // la última recibida
     this.x = 0; this.y = 0; this.psi = 0; this.v = 0; this.delta = 0;
-    this.offX = 0; this.offY = 0; this.offPsi = 0;
     this.prog = -10; this.terminado = false; this.total = null; this.mejor = null;
     this.giroRuedas = 0; this.rpm = 1800; this.ay = 0; this.ax = 0;
     this.ultimo = 0;
-  }
-
-  // posición predicha h segundos después del estado b
-  predecir(b, h, out) {
-    const psi = b.psi + b.r * h;
-    if (Math.abs(b.r) < 1e-3) {
-      out.x = b.x + Math.cos(b.psi) * b.v * h;
-      out.y = b.y + Math.sin(b.psi) * b.v * h;
-    } else {
-      const R = b.v / b.r;
-      out.x = b.x + R * (Math.sin(psi) - Math.sin(b.psi));
-      out.y = b.y - R * (Math.cos(psi) - Math.cos(b.psi));
-    }
-    out.psi = psi;
-    return out;
+    this.desfase = null;                      // (mi reloj - reloj del emisor) en el mensaje más rápido
+    this.jitter = 0;                          // cuánto se atrasan los mensajes respecto del más rápido (ms)
+    this.intervalo = 100;                     // ms entre mensajes del emisor
+    this.retardo = null; this.tRep = null;    // retraso de reproducción y hora (del emisor) que se está mostrando
   }
 
   recibir(e, ahora) {
-    const ant = this.base;
-    // giro: promedio entre lo medido (cambio de rumbo entre mensajes) y lo que dice el volante
-    const rVolante = e.v * Math.tan(e.d || 0) / 1.05;
-    let r = rVolante;
-    if (ant) {
-      const dts = (ahora - ant.t) / 1000;
-      if (dts > 0.02 && dts < 1.5) r = 0.5 * rVolante + 0.5 * angDif(e.p, ant.psi) / dts;
-      this.ax = ant && dts > 0.02 ? (e.v - ant.v) / dts : 0;
-    }
-    const nuevo = { t: ahora, x: e.x, y: e.y, psi: e.p, v: e.v, r: Math.max(-4, Math.min(4, r)), d: e.d || 0 };
-    if (ant) {
-      // lo que se está dibujando ahora vs. dónde dice el estado nuevo que está (con adelanto)
-      const p = this.predecir(nuevo, ADELANTO, {});
-      const ex = this.x - p.x, ey = this.y - p.y;
-      if (Math.hypot(ex, ey) < 3) { this.offX = ex; this.offY = ey; this.offPsi = angDif(this.psi, p.psi); }
-      else { this.offX = this.offY = this.offPsi = 0; }   // salto grande (reubicó): sin suavizar
-    }
-    this.base = nuevo;
     this.prog = e.pr;
     if (e.f) this.terminado = true;
     if (e.tt != null) { this.total = e.tt; this.mejor = e.mv; }   // tiempo final (respaldo del aviso 'fin')
     this.ultimo = ahora;
+    const te = e.t ?? ahora;                  // hora del emisor (versiones antiguas no la mandan)
+    const ult = this.buf[this.buf.length - 1];
+    if (ult && te <= ult.t) return;           // repetido o fuera de orden
+    const d = ahora - te;
+    // el mensaje que llega más rápido marca el retraso base de la red; sube muy lento para seguir
+    // posibles derivas de reloj
+    this.desfase = this.desfase === null ? d : Math.min(d, this.desfase + 1);
+    // "peor atraso reciente": sube de inmediato y baja lento (se reduce a la mitad en ~14 s), así
+    // con una conexión irregular se mantiene un colchón suficiente y el movimiento no se corta
+    this.jitter = Math.max(Math.min(350, d - this.desfase), this.jitter * 0.995);
+    if (ult) {
+      const dt = te - ult.t;
+      if (dt < 1500) this.intervalo += (Math.max(40, Math.min(700, dt)) - this.intervalo) * 0.1;
+      // salto grande (se reubicó con R): no interpolar a través de la pista
+      if (Math.hypot(e.x - ult.x, e.y - ult.y) > 6 || dt > 1500) { this.buf.length = 0; this.tRep = null; }
+    }
+    this.base = { t: te, x: e.x, y: e.y, psi: e.p, v: e.v, d: e.d || 0 };
+    this.buf.push(this.base);
+    if (this.buf.length > 24) this.buf.shift();
   }
 
   actualizar(ahora, dt) {
-    const b = this.base; if (!b) return;
-    const h = Math.min(0.5, (ahora - b.t) / 1000 + ADELANTO);
-    const p = this.predecir(b, h, this._p || (this._p = {}));
-    const decae = Math.exp(-dt / 0.15);
-    this.offX *= decae; this.offY *= decae; this.offPsi *= decae;
-    this.x = p.x + this.offX; this.y = p.y + this.offY; this.psi = p.psi + this.offPsi;
-    this.v = b.v; this.delta = b.d;
-    this.ay = b.v * b.r;
+    const B = this.buf, n = B.length;
+    if (!n) return;
+    // retraso de reproducción: 1,25 intervalos + lo que se atrasan los mensajes; cambia con suavidad
+    const obj = Math.min(600, this.intervalo * 1.25 + this.jitter + 15);
+    this.retardo = this.retardo === null ? obj : this.retardo + (obj - this.retardo) * Math.min(1, dt * 1.2);
+    const ideal = ahora - this.desfase - this.retardo;
+    // la hora mostrada avanza pareja (al ritmo de mi pantalla) y se corrige de a poco hacia la ideal
+    if (this.tRep === null || Math.abs(ideal - this.tRep) > 500) this.tRep = ideal;
+    else this.tRep += dt * 1000 + (ideal - (this.tRep + dt * 1000)) * Math.min(1, dt * 2);
+    // si un mensaje viene atrasado, no se adivina hacia adelante: el kart "espera" (casi sin avanzar)
+    // y cuando llega el dato se pone al día acelerando un poco, sin saltar
+    const tope = this.buf[n - 1].t + 60;
+    if (this.tRep > tope) this.tRep = tope;
+    const t = this.tRep;
+
+    const vPrev = this.v, psiPrev = this.psi;
+    const ult = B[n - 1];
+    if (t <= B[0].t) {
+      const a = B[0]; this.x = a.x; this.y = a.y; this.psi = a.psi; this.v = a.v; this.delta = a.d;
+    } else if (t >= ult.t) {
+      // sin datos más nuevos: seguir recto un momento
+      const h = Math.min(0.25, (t - ult.t) / 1000);
+      this.x = ult.x + Math.cos(ult.psi) * ult.v * h; this.y = ult.y + Math.sin(ult.psi) * ult.v * h;
+      this.psi = ult.psi; this.v = ult.v; this.delta = ult.d;
+    } else {
+      let i = n - 2; while (i > 0 && B[i].t > t) i--;
+      const a = B[i], b = B[i + 1], h = (b.t - a.t) / 1000, u = (t - a.t) / (b.t - a.t);
+      // curva de Hermite: pasa por las dos posiciones con la velocidad y el rumbo de cada una
+      const u2 = u * u, u3 = u2 * u;
+      const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+      this.x = h00 * a.x + h10 * h * Math.cos(a.psi) * a.v + h01 * b.x + h11 * h * Math.cos(b.psi) * b.v;
+      this.y = h00 * a.y + h10 * h * Math.sin(a.psi) * a.v + h01 * b.y + h11 * h * Math.sin(b.psi) * b.v;
+      this.psi = a.psi + angDif(b.psi, a.psi) * u;
+      this.v = a.v + (b.v - a.v) * u; this.delta = b.d;
+    }
+    if (dt > 0) {
+      this.ax = (this.v - vPrev) / dt;
+      this.ay = this.v * angDif(this.psi, psiPrev) / dt;
+    }
     this.giroRuedas += this.v * dt / 0.14;
     this.rpm = Math.max(1700, Math.abs(this.v) / (60 / 3.6) * 3600);
   }
 }
+
