@@ -26,6 +26,7 @@ create table if not exists privado.clave_admin (
   unica boolean primary key default true check (unica),
   hash  text not null
 );
+alter table privado.clave_admin enable row level security;   -- sin políticas: nadie la lee desde el juego
 
 insert into privado.clave_admin (unica, hash)
 values (true, encode(sha256(convert_to(lower(trim('PON-AQUI-TU-CLAVE')), 'UTF8')), 'hex'))
