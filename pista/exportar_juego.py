@@ -182,6 +182,8 @@ def main():
                   "ancho": round(sx1 - sx0, 4), "alto": round(sy_top - sy_bot, 4),
                   "color_fuera": "#%02x%02x%02x" % COLOR_FUERA},
         "meta": [[round(v, 2) for v in px2m(645, 700)], [round(v, 2) for v in px2m(620, 768)]],
+        # marcas blancas de la grilla (14 puestos, en orden de largada)
+        "grilla": [[round(v, 2) for v in px2m(x, y)] for x, y in T.GRILLA_PX],
     }
     with open(os.path.join(OUT, "pista_juego.json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
@@ -195,6 +197,9 @@ def main():
         fillc = [(30, 30, 30), (255, 220, 0), (0, 80, 255)][col]
         d.ellipse((X - 2.5, Y - 2.5, X + 2.5, Y + 2.5), fill=fillc)
     d.rectangle((px0, py0, px1, py1), outline=(255, 0, 255), width=3)
+    for k, (x, y) in enumerate(T.GRILLA_PX, 1):
+        d.ellipse((x - 5, y - 5, x + 5, y + 5), outline=(255, 0, 0), width=2)
+        d.text((x + 6, y - 6), str(k), fill=(255, 0, 0))
     dbg.save(os.path.join(ROOT, "referencias", "control_exportacion.png"))
 
 

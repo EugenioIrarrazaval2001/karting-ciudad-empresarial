@@ -2,8 +2,9 @@
 
 Juego de karting en 3D sobre el **circuito de adultos de Speed Park (Huechuraba)**. El circuito se trazó sobre Google Earth: tiene 470 m por la línea central y 12 curvas, de las cuales 8 son horquillas. Se juega en el navegador, sin instalar nada. La idea es aprenderse la pista antes de ir a correr de verdad.
 
-- **Un jugador:** contra el reloj o contra 1 a 7 rivales de la CPU. Eliges cuántas vueltas (de 1 a 50, por defecto 10).
-- **Multijugador:** salas con código de 4 letras para correr contra los compañeros de la oficina, hasta 8 por sala.
+- **Un jugador:** contra el reloj o contra 1 a 13 bots. Eliges cuántas vueltas (de 1 a 50, por defecto 10).
+- **Multijugador:** salas con código de 4 letras para correr contra los compañeros de la oficina. Hasta 8 personas por sala. El anfitrión puede sumar bots y elegir su dificultad.
+- **Máximo 14 karts en pista,** partiendo de las 14 marcas blancas reales de la grilla.
 - **Récords:** una tabla con la vuelta más rápida de cada persona y la fecha en que la hizo.
 - Velocímetro, minimapa simple (tu posición en verde, los rivales en rojo y flechas con el sentido de la pista), sonido de motor y música sintetizados.
 

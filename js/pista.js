@@ -151,8 +151,22 @@ export class Pista {
     return { x, y, tx: tx / l, ty: ty / l, i };
   }
 
-  // Posiciones de la grilla de partida (detrás de la meta, de a dos).
+  // Posiciones de la grilla de partida: las 14 marcas blancas reales (la nariz del kart en la
+  // marca, mirando hacia la meta). Si faltaran, se usa una grilla genérica de a dos.
+  static MAX_KARTS = 14;
   grilla(k) {
+    const m = this.d.grilla?.[k];
+    if (m) {
+      const pr = this.proyectar(m[0], m[1]);
+      const t = this.puntoEn(pr.s);
+      const x = m[0] - t.tx * 1.03, y = m[1] - t.ty * 1.03;     // centro del kart, 1,03 m detrás de la marca
+      const s = this.proyectar(x, y).s;
+      return { x, y, rumbo: Math.atan2(t.ty, t.tx), s };
+    }
+    return this.grillaGenerica(k);
+  }
+
+  grillaGenerica(k) {
     const fila = Math.floor(k / 2), lado = k % 2 === 0 ? 1 : -1;
     const s = this.L - 3.5 - fila * 3.2 - (lado < 0 ? 1.4 : 0);
     const p = this.puntoEn(s);

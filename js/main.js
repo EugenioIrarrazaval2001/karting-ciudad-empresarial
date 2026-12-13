@@ -16,7 +16,10 @@ import { Red, KartRemoto, codigoSala, hzEnvio } from './red.js';
 import { multijugadorDisponible, redLocal } from './supa.js';
 
 const $ = (id) => document.getElementById(id);
-const COLORES = ['#e8202a', '#2f7de1', '#ffcf33', '#1fbf5f', '#ff8a00', '#a040ff', '#ff3c8e', '#f2f2f2'];
+// 14 colores bien distintos (máximo 14 karts en pista). El primero (rojo) es el tuyo en un jugador.
+const COLORES = ['#e8202a', '#2f7de1', '#ffcf33', '#1fbf5f', '#ff8a00', '#a040ff', '#ff3c8e', '#f2f2f2',
+  '#00c2c7', '#1b1b1b', '#9be22d', '#8b5a2b', '#1a2f8a', '#7a0f2e'];
+const MAX_KARTS = 14;
 const H = 1 / 240;                 // paso de la física (240 Hz)
 const ENTRADA_CERO = Object.freeze({ acel: 0, freno: 0, giro: 0 });
 const ENTRADA_FIN = { acel: 0, freno: 0, giro: 0 };
@@ -162,6 +165,25 @@ function poseVisual(p, alfa) {
   return qv;
 }
 
+// personas en la carrera (tú + jugadores remotos, sin bots): define la frecuencia de envío
+function personas() {
+  let n = 0;
+  for (const p of J.part) if (p.tipo === 'yo' || (p.tipo === 'remoto' && !p.esBot)) n++;
+  return Math.max(1, n);
+}
+
+// (solo el anfitrión) posiciones de sus bots, compactas: [k, x, y, rumbo, v, giro, progreso, fin, total, mejor]
+function estadoBots() {
+  const out = [];
+  for (const p of J.part) {
+    if (p.tipo !== 'bot') continue;
+    const o = p.obj, c = p.cron;
+    out.push([+p.id.slice(3), +o.x.toFixed(2), +o.y.toFixed(2), +o.psi.toFixed(3), +o.v.toFixed(2), +o.delta.toFixed(3),
+      +c.prog.toFixed(1), c.terminado ? 1 : 0, c.terminado ? c.total : 0, c.terminado ? c.mejor : 0]);
+  }
+  return out;
+}
+
 function guardarAnteriores() {
   for (const p of J.part) {
     const a = p.ant || (p.ant = { x: 0, y: 0, psi: 0 });
@@ -202,6 +224,7 @@ function iniciarSolo(cfg) {
   limpiarParticipantes();
   J.modo = 'solo';
   J.vueltas = cfg.vueltas;
+  J.anfitrionCarrera = null;
   const yo = crearYo(0, ROJO);                         // tú: siempre rojo
   J.part.push(yo); J.yo = yo;
   const colores = coloresAlAzar(cfg.bots, [ROJO]);       // bots: colores al azar, distintos al tuyo
@@ -227,6 +250,22 @@ function iniciarMulti(payload) {
     }
   });
   if (!J.yo) { mostrar('p-multi'); return; }   // no estaba en la grilla
+  // bots: el anfitrión los simula (tipo 'bot'); en las demás pantallas son karts remotos que se
+  // mueven con las posiciones que manda el anfitrión
+  J.anfitrionCarrera = payload.anfitrion;
+  const nb = Math.max(0, Math.min(MAX_KARTS - payload.grilla.length, Math.round(+payload.bots?.n || 0)));
+  const hab = Math.max(0.7, Math.min(1.2, +payload.bots?.hab || 0.95));
+  for (let k = 0; k < nb; k++) {
+    const slot = payload.grilla.length + k, color = colorSeguro(payload.bots.colores?.[k]);
+    if (payload.anfitrion === red.miId) {
+      J.part.push(crearBot(slot, k, hab, color));
+    } else {
+      const g = pista.grilla(slot), nombre = `Bot ${k + 1}`;
+      const r = new KartRemoto('bot' + k, nombre, color);
+      r.x = g.x; r.y = g.y; r.psi = g.rumbo; r.prog = g.s - pista.L;
+      J.part.push({ id: 'bot' + k, nombre, color, tipo: 'remoto', esBot: true, obj: r, modelo: nuevoModelo(color, nombre, true) });
+    }
+  }
   red.marcarEnCarrera(true);
   prepararCarrera();
 }
@@ -530,11 +569,12 @@ function visual(dt, alfa = 1) {
   // ---- red ----
   if (J.modo === 'multi' && (J.estado === 'carrera' || J.estado === 'cuenta' || J.estado === 'resultados')) {
     J.envioT += dt;
-    if (J.envioT >= 1 / hzEnvio(J.part.length)) {
+    if (J.envioT >= 1 / hzEnvio(personas())) {
       J.envioT = 0;
       red.enviarEstado({ i: red.miId, c: J.carreraId, x: +fis.x.toFixed(2), y: +fis.y.toFixed(2), p: +fis.psi.toFixed(3),
         v: +fis.u.toFixed(2), d: +fis.delta.toFixed(3), pr: +c.prog.toFixed(1), f: c.terminado ? 1 : 0,
-        ...(c.terminado ? { tt: c.total, mv: c.mejor } : {}) });
+        ...(c.terminado ? { tt: c.total, mv: c.mejor } : {}),
+        ...(J.anfitrionCarrera === red.miId ? { b: estadoBots() } : {}) });
     }
   }
   // resultados en vivo
@@ -600,6 +640,13 @@ function mostrar(id) {
   document.querySelectorAll('.pantalla').forEach(p => p.classList.toggle('activa', p.id === id));
 }
 const miNombre = () => ($('in-nombre').value.trim() || 'Piloto').slice(0, 20);
+// número entero dentro de [min, max]; corrige el campo y lo recuerda en el navegador
+function leerEntero(id, min, max, clave) {
+  const v = Math.max(min, Math.min(max, Math.round(+$(id).value || 0)));
+  $(id).value = v;
+  if (clave) localStorage.setItem(clave, String(v));
+  return v;
+}
 // vueltas: número entero de 1 a 50, se recuerda en el navegador
 function leerVueltas(id, guardar = true) {
   const v = Math.max(1, Math.min(50, Math.round(+$(id).value || CONFIG.VUELTAS)));
@@ -629,6 +676,8 @@ function configurarUI() {
   localStorage.removeItem('kh_color');   // ya no se elige color
   const vGuardadas = localStorage.getItem('kh_vueltas') || String(CONFIG.VUELTAS);
   for (const id of ['in-vueltas', 'in-vueltas-m']) $(id).value = vGuardadas;
+  $('in-bots').value = localStorage.getItem('kh_bots') || '3';
+  $('in-bots-m').value = localStorage.getItem('kh_bots_m') || '0';
   // versión y modo, solo en la consola del navegador (F12) para revisar qué está cargado
   console.info(`Karting Ciudad Empresarial v${CONFIG.VERSION} · ${hayOnline() ? 'online (Supabase)' : 'modo local'}${redLocal ? ' · red de prueba entre pestañas' : ''}`);
 
@@ -639,7 +688,7 @@ function configurarUI() {
 
   $('b-solo').onclick = () => { if (exigirNombre()) mostrar('p-solo'); };
   $('b-solo-ir').onclick = () => iniciarSolo({
-    bots: +$('in-bots').value, dificultad: +$('in-dificultad').value,
+    bots: leerEntero('in-bots', 0, MAX_KARTS - 1, 'kh_bots'), dificultad: +$('in-dificultad').value,
     vueltas: leerVueltas('in-vueltas'),
   });
   $('b-multi').onclick = () => {
@@ -652,7 +701,11 @@ function configurarUI() {
   $('b-crear-sala').onclick = () => entrarSala(codigoSala());
   $('b-unirse').onclick = () => { const c = $('in-codigo').value.trim().toUpperCase(); if (c.length === 4) entrarSala(c); };
   $('in-codigo').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('b-unirse').click(); });
-  $('b-iniciar-multi').onclick = () => { if (red.esAnfitrion) red.iniciar(COLORES, leerVueltas('in-vueltas-m')); };
+  $('b-iniciar-multi').onclick = () => {
+    if (!red.esAnfitrion) return;
+    const maxBots = Math.max(0, MAX_KARTS - Math.min(red.lista.length, CONFIG.MAX_JUGADORES));
+    red.iniciar(COLORES, leerVueltas('in-vueltas-m'), { n: leerEntero('in-bots-m', 0, maxBots, 'kh_bots_m'), hab: +$('in-dificultad-m').value }, MAX_KARTS);
+  };
   $('b-records').onclick = () => mostrarRecords();
   document.querySelectorAll('.b-volver').forEach(b => b.onclick = async () => {
     if (b.id === 'b-salir-sala') await red.salir();
@@ -789,7 +842,11 @@ function configurarRed() {
     });
     const anf = red.esAnfitrion;
     $('b-iniciar-multi').classList.toggle('oculto', !anf);
-    $('fila-vueltas-m').classList.toggle('oculto', !anf);
+    $('opciones-anfitrion').classList.toggle('oculto', !anf);
+    // con N personas caben hasta 14 - N bots
+    const maxBots = Math.max(0, MAX_KARTS - Math.min(lista.length, CONFIG.MAX_JUGADORES));
+    $('in-bots-m').max = maxBots;
+    if (+$('in-bots-m').value > maxBots) $('in-bots-m').value = maxBots;
     const enCarrera = lista.some(j => j.enCarrera && j.id !== red.miId);
     $('sala-estado').textContent = anf
       ? (enCarrera ? 'Hay jugadores terminando una carrera…' : `${lista.length} jugador(es). Cuando estén todos, presiona INICIAR.`)
@@ -807,6 +864,15 @@ function configurarRed() {
     if (p && p.tipo === 'remoto') {
       p.abandono = false;          // si llegan sus datos, está en carrera (aunque se haya dado por ido)
       p.obj.recibir(e, performance.now());
+    }
+    if (Array.isArray(e.b) && e.i === J.anfitrionCarrera) {
+      const ahora = performance.now();
+      for (const b of e.b) {
+        const pb = J.part.find(x => x.id === 'bot' + b[0]);
+        if (!pb || pb.tipo !== 'remoto') continue;
+        pb.abandono = false;
+        pb.obj.recibir({ x: b[1], y: b[2], p: b[3], v: b[4], d: b[5], pr: b[6], f: b[7], ...(b[7] ? { tt: b[8], mv: b[9] } : {}) }, ahora);
+      }
     }
   };
   red.alFin = (r) => {
@@ -828,6 +894,7 @@ function configurarRed() {
   red.alSalir = (id) => {
     const p = J.part.find(x => x.id === id);
     if (p && p.tipo === 'remoto' && !terminado(p)) p.abandono = true;
+    if (id === J.anfitrionCarrera) for (const q of J.part) if (q.esBot && !terminado(q)) q.abandono = true;
   };
 }
 

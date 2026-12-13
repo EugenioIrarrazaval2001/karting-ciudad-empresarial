@@ -92,7 +92,7 @@ Si prefieres no usar la web, **GitHub Desktop** (<https://desktop.github.com>) h
 2. Uno aprieta **MULTIJUGADOR → CREAR SALA** y comparte el **código de 4 letras**.
 3. Los demás: **MULTIJUGADOR** → escriben el código → **UNIRSE**.
 4. Cuando estén todos, quien creó la sala (el anfitrión) aprieta **INICIAR CARRERA**.
-5. Al terminar la carrera, la vuelta más rápida de cada uno queda en **RÉCORDS**. El anfitrión elige cuántas vueltas antes de iniciar.
+5. Al terminar la carrera, la vuelta más rápida de cada uno queda en **RÉCORDS**. Antes de iniciar, el anfitrión elige las vueltas, cuántos bots (hasta completar 14 karts) y su dificultad.
 
 **Probar el multijugador sin Supabase:** abre dos pestañas con `http://localhost:8765/?red=local`. Las pestañas del mismo navegador se conectan entre sí.
 

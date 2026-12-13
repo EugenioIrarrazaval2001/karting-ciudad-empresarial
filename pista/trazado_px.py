@@ -79,6 +79,15 @@ ISLA_LINEAS = [
 ESPINA_BANDA = ([(798, 742), (797, 690), (806, 650), (814, 600), (817, 550),
                  (822, 500), (827, 455)], 7)
 
+# Las 14 marcas blancas de la grilla de partida (detectadas en la foto), en orden de largada:
+# P1 es la más cercana a la meta; alternan fila interior / fila exterior.
+GRILLA_PX = [
+    (666.4, 742.6), (673.8, 773.1), (703.3, 756.5), (710.9, 786.5),
+    (738.8, 769.8), (747.1, 800.2), (775.0, 779.9), (784.1, 810.1),
+    (811.5, 787.4), (823.6, 817.1), (846.5, 788.0), (861.1, 816.2),
+    (881.6, 787.5), (900.2, 814.8),
+]
+
 # Puntos guia de la linea central, en el sentido de marcha (recta principal hacia el oeste).
 GUIA_CENTRAL = [
     (640, 732), (590, 712), (545, 690), (532, 640), (533, 600), (540, 540),

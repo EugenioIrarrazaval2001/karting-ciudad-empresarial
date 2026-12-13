@@ -120,12 +120,20 @@ export class Bot {
     let objetivo = this.perfil[(i + 2) % n];
     // no atravesar al de adelante: si hay alguien muy cerca adelante en mi carril, igualo su ritmo
     const hx = Math.cos(this.psi), hy = Math.sin(this.psi);
-    for (const o of obstaculos) {
-      if (o.ref === this) continue;
-      const dx = o.x - this.x, dy = o.y - this.y;
-      const adel = dx * hx + dy * hy, lat = Math.abs(-dx * hy + dy * hx);
-      if (adel > 0 && adel < 3.2 && lat < 1.3) objetivo = Math.min(objetivo, Math.max(0, (o.v ?? 0) - 0.3 + (adel - 2) * 0.8));
+    const libre = objetivo;
+    // si lleva rato bloqueado detrás de alguien detenido (un kart chocado), sigue de largo un momento
+    if (this.pasarT > 0) this.pasarT -= dt;
+    else {
+      for (const o of obstaculos) {
+        if (o.ref === this) continue;
+        const dx = o.x - this.x, dy = o.y - this.y;
+        const adel = dx * hx + dy * hy, lat = Math.abs(-dx * hy + dy * hx);
+        if (adel > 0 && adel < 3.2 && lat < 1.3) objetivo = Math.min(objetivo, Math.max(0, (o.v ?? 0) - 0.3 + (adel - 2) * 0.8));
+      }
     }
+    const bloqueado = objetivo < libre - 0.5 && this.v < 1.0;
+    this.bloqueoT = bloqueado ? (this.bloqueoT || 0) + dt : Math.max(0, (this.bloqueoT || 0) - dt);
+    if (this.bloqueoT > 1.5) { this.bloqueoT = 0; this.pasarT = 2.5; }
     if (this.lento > 0) { this.lento -= dt; objetivo *= 0.6; }
     const v0 = this.v;
     if (this.v < objetivo) this.v = Math.min(objetivo, this.v + acelMotor(this.v, this.hab, this.k[i]) * dt);

@@ -85,18 +85,22 @@ export class Red {
     if (this.canal) await this.canal.track({ ...this.perfil, t: this.tJoin, enCarrera: v }).catch(() => {});
   }
 
-  // El anfitrión arma la grilla y reparte un color al azar distinto a cada jugador;
-  // todos usan esa misma asignación, así cada kart se ve del mismo color en todas las pantallas.
-  iniciar(paleta, vueltas) {
+  // El anfitrión arma la grilla (jugadores primero, bots después) y reparte un color al azar
+  // distinto a cada kart; todos usan esa misma asignación, así cada kart se ve igual en todas las
+  // pantallas. Los bots los maneja el anfitrión y manda sus posiciones dentro de su propio mensaje.
+  iniciar(paleta, vueltas, bots = { n: 0, hab: 0.95 }, maxKarts = 14) {
     // fuera quedan los que siguen en otra carrera / resultados; el anfitrión siempre entra
     const jugadores = this.lista.filter(j => !j.enCarrera || j.id === this.miId).slice(0, CONFIG.MAX_JUGADORES);
+    const nBots = Math.max(0, Math.min(maxKarts - jugadores.length, Math.round(bots.n || 0)));
     const colores = paleta.slice();
     for (let i = colores.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [colores[i], colores[k]] = [colores[k], colores[i]]; }
     const payload = {
       carreraId: Math.random().toString(36).slice(2, 10),
       vueltas,
+      anfitrion: this.miId,
       grilla: jugadores.map(j => j.id),
       perfiles: Object.fromEntries(jugadores.map((j, i) => [j.id, { nombre: j.nombre, color: colores[i % colores.length] }])),
+      bots: { n: nBots, hab: bots.hab, colores: Array.from({ length: nBots }, (_, k) => colores[(jugadores.length + k) % colores.length]) },
     };
     this.enviarVarias('inicio', payload);
     this.alIniciar(payload);

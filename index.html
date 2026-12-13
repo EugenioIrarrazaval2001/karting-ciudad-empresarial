@@ -61,13 +61,8 @@
     <section id="p-solo" class="pantalla">
       <h2>Un jugador</h2>
       <div class="tarjeta">
-        <label>Rivales de la CPU
-          <select id="in-bots">
-            <option value="0">Ninguno (contra el reloj)</option>
-            <option value="1">1</option><option value="3" selected>3</option><option value="5">5</option><option value="7">7</option>
-          </select>
-        </label>
-        <label>Dificultad CPU
+        <label>Bots <input type="number" id="in-bots" min="0" max="13" step="1" value="3"></label>
+        <label>Dificultad bots
           <select id="in-dificultad">
             <option value="0.86">Fácil</option><option value="0.95" selected>Normal</option><option value="1.03">Difícil</option>
           </select>
@@ -94,7 +89,15 @@
         <p>Código de la sala: <b id="sala-codigo" class="codigo">----</b> <span class="sub">(compártelo con tus compañeros)</span></p>
         <ul id="sala-lista"></ul>
         <p id="sala-estado" class="sub"></p>
-        <label id="fila-vueltas-m" class="oculto">Vueltas <input type="number" id="in-vueltas-m" min="1" max="50" step="1" value="10"></label>
+        <div id="opciones-anfitrion" class="oculto">
+          <label>Vueltas <input type="number" id="in-vueltas-m" min="1" max="50" step="1" value="10"></label>
+          <label>Bots <input type="number" id="in-bots-m" min="0" max="12" step="1" value="0"></label>
+          <label>Dificultad bots
+            <select id="in-dificultad-m">
+              <option value="0.86">Fácil</option><option value="0.95" selected>Normal</option><option value="1.03">Difícil</option>
+            </select>
+          </label>
+        </div>
         <button id="b-iniciar-multi" class="primario oculto">INICIAR CARRERA</button>
       </div>
       <div class="botones"><button id="b-salir-sala" class="b-volver">Volver</button></div>
@@ -147,6 +150,6 @@
     </section>
   </div>
 
-  <script type="module" src="js/main.js?v=1.8.2"></script>
+  <script type="module" src="js/main.js?v=1.9.0"></script>
 </body>
 </html>
