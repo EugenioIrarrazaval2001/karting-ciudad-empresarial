@@ -10,22 +10,22 @@
     { "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-        "./js/audio.js": "./js/audio.js?v=1.11.0",
-        "./js/bots.js": "./js/bots.js?v=1.11.0",
-        "./js/carrera.js": "./js/carrera.js?v=1.11.0",
-        "./js/config.js": "./js/config.js?v=1.11.0",
-        "./js/controles.js": "./js/controles.js?v=1.11.0",
-        "./js/escena.js": "./js/escena.js?v=1.11.0",
-        "./js/fantasma.js": "./js/fantasma.js?v=1.11.0",
-        "./js/fisica.js": "./js/fisica.js?v=1.11.0",
-        "./js/hud.js": "./js/hud.js?v=1.11.0",
-        "./js/kart_modelo.js": "./js/kart_modelo.js?v=1.11.0",
-        "./js/main.js": "./js/main.js?v=1.11.0",
-        "./js/pista.js": "./js/pista.js?v=1.11.0",
-        "./js/records.js": "./js/records.js?v=1.11.0",
-        "./js/red.js": "./js/red.js?v=1.11.0",
-        "./js/red_local.js": "./js/red_local.js?v=1.11.0",
-        "./js/supa.js": "./js/supa.js?v=1.11.0"
+        "./js/audio.js": "./js/audio.js?v=1.11.1",
+        "./js/bots.js": "./js/bots.js?v=1.11.1",
+        "./js/carrera.js": "./js/carrera.js?v=1.11.1",
+        "./js/config.js": "./js/config.js?v=1.11.1",
+        "./js/controles.js": "./js/controles.js?v=1.11.1",
+        "./js/escena.js": "./js/escena.js?v=1.11.1",
+        "./js/fantasma.js": "./js/fantasma.js?v=1.11.1",
+        "./js/fisica.js": "./js/fisica.js?v=1.11.1",
+        "./js/hud.js": "./js/hud.js?v=1.11.1",
+        "./js/kart_modelo.js": "./js/kart_modelo.js?v=1.11.1",
+        "./js/main.js": "./js/main.js?v=1.11.1",
+        "./js/pista.js": "./js/pista.js?v=1.11.1",
+        "./js/records.js": "./js/records.js?v=1.11.1",
+        "./js/red.js": "./js/red.js?v=1.11.1",
+        "./js/red_local.js": "./js/red_local.js?v=1.11.1",
+        "./js/supa.js": "./js/supa.js?v=1.11.1"
     } }
   </script>
 </head>
@@ -103,7 +103,7 @@
         <div class="linea"><input id="in-codigo" maxlength="4" placeholder="ABCD" autocomplete="off"><button id="b-unirse">UNIRSE</button></div>
       </div>
       <div id="multi-sala" class="tarjeta oculto">
-        <p>Código de la sala: <b id="sala-codigo" class="codigo">----</b> <span class="sub">(compártelo con tus compañeros)</span></p>
+        <p>Código de la sala: <b id="sala-codigo" class="codigo" title="Clic para copiar">----</b> <span id="sala-codigo-nota" class="sub">(haz clic en el código para copiarlo)</span></p>
         <ul id="sala-lista"></ul>
         <p id="sala-estado" class="sub"></p>
         <div id="opciones-anfitrion" class="oculto">
@@ -167,6 +167,6 @@
     </section>
   </div>
 
-  <script type="module" src="js/main.js?v=1.11.0"></script>
+  <script type="module" src="js/main.js?v=1.11.1"></script>
 </body>
 </html>

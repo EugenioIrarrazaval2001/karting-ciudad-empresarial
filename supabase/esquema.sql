@@ -41,4 +41,5 @@ create policy "agregar carrera" on public.carreras
   for insert to anon, authenticated with check (true);
 
 -- (sin políticas de update/delete: quedan bloqueados para el juego.
---  Para borrar una carrera de prueba, hazlo desde Table Editor en Supabase.)
+--  Para borrar una carrera de prueba, hazlo desde Table Editor en Supabase,
+--  o instala el administrador de récords: ver admin_records.sql.)

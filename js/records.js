@@ -9,6 +9,33 @@ function leerLocal() {
   try { return JSON.parse(localStorage.getItem(LOCAL) || '[]'); } catch { return []; }
 }
 
+// ---- Administrador ----
+// Si el nombre escrito es la clave de administrador, en RÉCORDS aparece una ✕ para quitar filas.
+// La clave NO está en este código (que es público): la comprueba Supabase con una función propia
+// (ver supabase/admin_records.sql). Sin esa función instalada, nadie es administrador.
+let claveAdmin = null;
+export async function revisarAdmin(nombre) {
+  claveAdmin = null;
+  const c = String(nombre).trim().toLowerCase();
+  if (!c) return false;
+  const sb = await supabase().catch(() => null);
+  if (!sb) return false;
+  try {
+    const { data, error } = await sb.rpc('kh_admin', { clave: c });
+    if (!error && data === true) claveAdmin = c;
+  } catch { /* */ }
+  return !!claveAdmin;
+}
+
+// quita un récord de la tabla (queda oculto en la base de datos, no se destruye)
+export async function ocultarRecord(id) {
+  if (!claveAdmin) return false;
+  const sb = await supabase().catch(() => null);
+  if (!sb) return false;
+  const { data, error } = await sb.rpc('kh_ocultar', { clave: claveAdmin, p_id: id });
+  return !error && data === true;
+}
+
 export async function guardarResultado(r) {
   const fila = {
     jugador: r.jugador.slice(0, 24),
@@ -25,6 +52,8 @@ export async function guardarResultado(r) {
   // guarda nada, ni local ni online, para no ensuciar los récords reales con carreras de prueba
   const q = new URLSearchParams(location.search);
   if (q.has('prueba') || q.get('red') === 'local') return { online: false, prueba: true };
+  // con la clave de administrador como nombre no se guarda nada (no es un piloto)
+  if (await revisarAdmin(r.jugador)) return { online: false, prueba: true };
   const local = leerLocal();
   local.push({ ...fila, creado_en: new Date().toISOString() });
   try { localStorage.setItem(LOCAL, JSON.stringify(local.slice(-500))); } catch { /* */ }
@@ -41,7 +70,7 @@ export async function guardarResultado(r) {
 export async function obtenerRecords(orden, jugador = null, limite = 50, vueltas = null) {
   const sb = await supabase().catch(() => null);
   if (sb) {
-    let q = sb.from('carreras').select('jugador,modo,vueltas,tiempo_total_ms,mejor_vuelta_ms,posicion,participantes,creado_en')
+    let q = sb.from('carreras').select('id,jugador,modo,vueltas,tiempo_total_ms,mejor_vuelta_ms,posicion,participantes,creado_en')
       .order(orden, { ascending: true }).limit(limite);
     if (vueltas) q = q.eq('vueltas', vueltas);
     if (jugador) q = q.ilike('jugador', jugador);

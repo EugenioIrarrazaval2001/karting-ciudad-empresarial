@@ -11,7 +11,7 @@ import { Sonido } from './audio.js';
 import { HUD } from './hud.js';
 import { Bot, personalidades } from './bots.js';
 import { Cronometro, fmt, fmtMs, difS } from './carrera.js';
-import { guardarResultado, obtenerRecords, mejoresPersonales } from './records.js';
+import { guardarResultado, obtenerRecords, mejoresPersonales, revisarAdmin, ocultarRecord } from './records.js';
 import { Red, KartRemoto, codigoSala, hzEnvio, HZ_DIRECTO } from './red.js';
 import { multijugadorDisponible, redLocal } from './supa.js';
 
@@ -768,6 +768,24 @@ function configurarUI() {
   $('b-crear-sala').onclick = () => entrarSala(codigoSala(), true);
   $('b-unirse').onclick = () => { const c = $('in-codigo').value.trim().toUpperCase(); if (c.length === 4) entrarSala(c); };
   $('in-codigo').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('b-unirse').click(); });
+  // pegar el código: se queda solo con las letras (aunque venga con espacios o dentro de una frase corta)
+  $('in-codigo').addEventListener('paste', (e) => {
+    const t = (e.clipboardData?.getData('text') || '').toUpperCase().replace(/[^A-Z]/g, '');
+    if (!t) return;
+    e.preventDefault(); $('in-codigo').value = t.slice(0, 4);
+  });
+  // copiar el código de la sala con un clic
+  $('sala-codigo').onclick = async () => {
+    const c = $('sala-codigo').textContent.trim(), nota = $('sala-codigo-nota');
+    let ok = false;
+    try { await navigator.clipboard.writeText(c); ok = true; } catch { /* */ }
+    if (!ok) {     // respaldo: dejarlo seleccionado para copiar con Ctrl+C
+      const r = document.createRange(); r.selectNodeContents($('sala-codigo'));
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    }
+    nota.textContent = ok ? '¡copiado!' : '(seleccionado: copia con Ctrl+C)';
+    clearTimeout(nota._t); nota._t = setTimeout(() => { nota.textContent = '(haz clic en el código para copiarlo)'; }, 2000);
+  };
   $('b-iniciar-multi').onclick = () => {
     if (!red.esAnfitrion) return;
     // todos deben tener la misma versión: con versiones mezcladas, unos ven cosas que otros no
@@ -1040,7 +1058,9 @@ function mostrarRecords() { mostrar('p-records'); cargarRecords(); }
 async function cargarRecords() {
   const tb = $('tabla-records');
   tb.innerHTML = '<tr><td>Cargando…</td></tr>';
-  const { filas } = await obtenerRecords('mejor_vuelta_ms', null, 500);   // ya vienen de la más rápida a la más lenta
+  const [admin, { filas, fuente }] = await Promise.all([revisarAdmin(miNombre()),
+    obtenerRecords('mejor_vuelta_ms', null, 500)]);   // ya vienen de la más rápida a la más lenta
+  const conX = admin && fuente === 'online';
   const vistos = new Set(), mejores = [];
   for (const f of filas) {
     const k = String(f.jugador).trim().toLowerCase();
@@ -1051,10 +1071,18 @@ async function cargarRecords() {
   const html = mejores.map((f) => {
     const fecha = new Date(f.creado_en).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
     return `<tr class="${String(f.jugador).trim().toLowerCase() === yo ? 'yo' : ''}"><td>${esc(f.jugador)}</td>
-      <td class="mejor">${fmtMs(f.mejor_vuelta_ms)}</td><td>${esc(fecha)}</td></tr>`;
+      <td class="mejor">${fmtMs(f.mejor_vuelta_ms)}</td><td>${esc(fecha)}</td>
+      ${conX ? `<td><button class="quitar-record" data-id="${+f.id}" data-quien="${esc(f.jugador)}" title="Quitar este récord">✕</button></td>` : ''}</tr>`;
   });
   if (!mejores.length) html.push('<tr><td colspan="3">Todavía no hay carreras registradas. ¡Sé el primero!</td></tr>');
-  tb.innerHTML = '<thead><tr><th>Nombre</th><th>Vuelta rápida</th><th>Fecha</th></tr></thead><tbody>' + html.join('') + '</tbody>';
+  tb.innerHTML = '<thead><tr><th>Nombre</th><th>Vuelta rápida</th><th>Fecha</th>' + (conX ? '<th></th>' : '') + '</tr></thead><tbody>' + html.join('') + '</tbody>';
+  // (solo administrador) quitar un récord
+  tb.querySelectorAll('.quitar-record').forEach(b => b.onclick = async () => {
+    if (!confirm(`¿Quitar el récord de ${b.dataset.quien}? Dejará de aparecer para todos.`)) return;
+    b.disabled = true;
+    if (await ocultarRecord(+b.dataset.id)) cargarRecords();
+    else { b.disabled = false; alert('No se pudo quitar el récord.'); }
+  });
 }
 
 iniciar();

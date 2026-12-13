@@ -65,6 +65,7 @@ input, select { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1p
 input[type=checkbox] { min-width: 0; width: 18px; height: 18px; }
 input[type=number] { min-width: 0; width: 90px; text-align: center; }
 input[type=range] { min-width: 200px; }
+#sala-codigo { user-select: text; cursor: pointer; }
 #in-codigo { text-transform: uppercase; letter-spacing: 6px; width: 140px; min-width: 0; text-align: center; font-size: 22px; }
 .botones { display: flex; flex-direction: column; gap: 10px; min-width: 320px; }
 button { font: inherit; font-weight: 700; font-size: 18px; letter-spacing: 1px; padding: 13px 26px; border-radius: 10px;
@@ -84,6 +85,8 @@ button.primario:hover { background: linear-gradient(180deg, #ffe373, #ffb714); }
 .pestanas { display: flex; gap: 10px; align-items: center; }
 .pestanas button { font-size: 15px; padding: 9px 16px; }
 .pestanas button.activa { background: #ffcf33; color: #1a1300; }
+.quitar-record { background: none; border: 1px solid #c33; color: #f66; border-radius: 6px; padding: 2px 9px; cursor: pointer; font-size: 14px; }
+.quitar-record:hover { background: #c33; color: #fff; }
 .tabla-wrap { max-height: 56vh; overflow: auto; min-width: 640px; background: rgba(20,24,34,.85); border-radius: 12px; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: 7px 14px; text-align: left; border-bottom: 1px solid rgba(255,255,255,.06); font-size: 15px; }
