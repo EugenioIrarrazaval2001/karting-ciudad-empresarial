@@ -43,7 +43,14 @@ export class Red {
       config: { broadcast: { self: false, ack: false }, presence: { key: this.miId } },
     });
     canal.on('presence', { event: 'sync' }, () => this.sincronizar());
-    canal.on('presence', { event: 'leave' }, ({ key }) => this.alSalir(key));
+    // Ojo: Supabase avisa "leave" también cuando un jugador solo ACTUALIZA su estado en la sala
+    // (por ejemplo al pasar a "en carrera": llega leave + join del mismo jugador). Por eso se
+    // confirma un momento después que de verdad ya no está antes de darlo por ido.
+    canal.on('presence', { event: 'leave' }, ({ key }) => {
+      setTimeout(() => {
+        if (this.canal === canal && !canal.presenceState()[key]) this.alSalir(key);
+      }, 1500);
+    });
     canal.on('broadcast', { event: 'inicio' }, ({ payload }) => this.alIniciar(payload));
     canal.on('broadcast', { event: 'e' }, ({ payload }) => this.alEstado(payload));
     canal.on('broadcast', { event: 'fin' }, ({ payload }) => this.alFin(payload));

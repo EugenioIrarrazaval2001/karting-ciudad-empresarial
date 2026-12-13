@@ -801,7 +801,10 @@ function configurarRed() {
   red.alEstado = (e) => {
     if (J.modo !== 'multi' || e.c !== J.carreraId) return;
     const p = J.part.find(x => x.id === e.i);
-    if (p && p.tipo === 'remoto') p.obj.recibir(e, performance.now());
+    if (p && p.tipo === 'remoto') {
+      p.abandono = false;          // si llegan sus datos, está en carrera (aunque se haya dado por ido)
+      p.obj.recibir(e, performance.now());
+    }
   };
   red.alFin = (r) => {
     if (J.modo !== 'multi' || r.carreraId !== J.carreraId) return;
