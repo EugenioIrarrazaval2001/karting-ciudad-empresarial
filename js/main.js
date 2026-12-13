@@ -496,6 +496,13 @@ function pasoFisico(h) {
         const toco = fis.choqueKart(q.x, q.y, q.psi, Math.cos(q.psi) * q.v, Math.sin(q.psi) * q.v);
         // el bot también siente el golpe: se desplaza, pierde velocidad y puede perder el control
         if (toco && p.tipo === 'bot') p.obj.golpe(fis.x, fis.y, 0.3 + vRel / 4);
+        // soy invitado y choqué a un bot (que maneja el anfitrión): le aviso para que lo mueva.
+        // Máximo un aviso cada 0,4 s por bot, igual que el tiempo que el bot tarda en "sentir" otro golpe.
+        else if (toco && p.esBot && corriendo && t - (p.golpeAviso ?? -9) > 0.4) {
+          p.golpeAviso = t;
+          const lado = (-(q.x - fis.x) * Math.sin(q.psi) + (q.y - fis.y) * Math.cos(q.psi)) >= 0 ? 1 : -1;
+          red.enviarGolpe(J.anfitrionCarrera, { c: J.carreraId, nb: +p.id.slice(3), l: lado, f: +(0.3 + vRel / 4).toFixed(2) });
+        }
       }
       const pr = pista.proyectar(fis.x, fis.y, yo.idx);
       yo.idx = pr.i;
@@ -1076,6 +1083,23 @@ function configurarRed() {
     const quien = String(m.nombre || '?').slice(0, 20);
     if (m.accion === 'pausar') pausarLocal(quien);
     else if (m.accion === 'continuar') reanudarConCuenta(quien);
+  };
+  // (solo anfitrión) un invitado chocó a uno de mis bots: el bot lo siente igual que si lo chocara yo
+  red.alGolpe = (m) => {
+    if (J.modo !== 'multi' || !m || m.c !== J.carreraId || J.anfitrionCarrera !== red.miId) return;
+    if (J.estado !== 'carrera' && J.estado !== 'resultados') return;
+    J.golpesVistos = J.golpesVistos || new Set();
+    if (!m.id || J.golpesVistos.has(m.id)) return;                            // repetido
+    J.golpesVistos.add(m.id);
+    const bot = J.part.find(x => x.tipo === 'bot' && x.id === 'bot' + m.nb);
+    const quien = J.part.find(x => x.tipo === 'remoto' && !x.esBot && x.id === m.de);
+    if (!bot || !quien || terminado(bot)) return;
+    // solo vale si ese jugador está de verdad cerca del bot. Se usa su ÚLTIMA posición recibida
+    // (no la que se dibuja, que va un poco atrasada) y un margen amplio por el desfase de la red.
+    const u = quien.obj.base || quien.obj;
+    if (Math.hypot(u.x - bot.obj.x, u.y - bot.obj.y) > 8) return;
+    const f = Math.max(0.3, Math.min(1.5, +m.f || 0.6));
+    bot.obj.golpe(u.x, u.y, f, m.l === 1 || m.l === -1 ? m.l : 0);
   };
   red.alSalir = (id) => {
     const p = J.part.find(x => x.id === id);

@@ -198,11 +198,13 @@ export class Bot {
 
   // El jugador lo chocó desde (fx, fy): lo desplaza hacia el otro lado, pierde velocidad
   // y, si es poco regular, puede perder el control.
-  golpe(fx, fy, fuerza = 0.6) {
+  // ladoFijo (+1 izquierda, −1 derecha): hacia dónde se desplaza, cuando el choque lo avisa otro
+  // computador (multijugador) que ya calculó el lado con lo que veía en su pantalla.
+  golpe(fx, fy, fuerza = 0.6, ladoFijo = 0) {
     if (this.golpeT > 0) return;
     this.golpeT = 0.4;
     const nx = -Math.sin(this.rumbo), ny = Math.cos(this.rumbo);             // izquierda del bot
-    const lado = ((this.x - fx) * nx + (this.y - fy) * ny) >= 0 ? 1 : -1;
+    const lado = ladoFijo || (((this.x - fx) * nx + (this.y - fy) * ny) >= 0 ? 1 : -1);
     const f = clamp(fuerza, 0.3, 1.5);
     this.empujeLat += lado * 0.8 * f;
     this.v *= 1 - 0.14 * f;

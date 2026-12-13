@@ -55,6 +55,7 @@ export class Red {
     this.alFin = () => {};
     this.alSalir = () => {};
     this.alPausa = () => {};
+    this.alGolpe = () => {};
     this.lista = [];
     this.perfil = null;
   }
@@ -86,6 +87,7 @@ export class Red {
     canal.on('broadcast', { event: 'e' }, ({ payload }) => this.alEstado(payload));
     canal.on('broadcast', { event: 'fin' }, ({ payload }) => this.alFin(payload));
     canal.on('broadcast', { event: 'pausa' }, ({ payload }) => this.alPausa(payload));
+    canal.on('broadcast', { event: 'golpe' }, ({ payload }) => this.alGolpe(payload));
     this.canal = canal;
     await new Promise((ok, mal) => {
       const to = setTimeout(() => mal(new Error('Tiempo de espera agotado al conectar')), 12000);
@@ -145,6 +147,7 @@ export class Red {
     dc.onmessage = (ev) => {
       if (this.pares.get(par.id) !== par || this.sordo) return;
       let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.gp) { if (m.de === par.id) this.alGolpe(m); return; }
       if (m.k != null) { try { dc.send('{"q":' + (+m.k) + ',"h":' + (+m.h || 0) + '}'); } catch { /* */ } return; }
       if (m.q != null) {       // respuesta a mi "ping": el canal funciona en los dos sentidos
         par.ultEco = performance.now(); par.rtt = par.ultEco - m.h; par.huboConexion = true; par.intentos = 0;
@@ -255,6 +258,16 @@ export class Red {
       const dc = par.dc;
       if (dc && dc.readyState === 'open' && dc.bufferedAmount < 65536) { try { dc.send(s); } catch { /* */ } }
     }
+  }
+
+  // Un invitado chocó a un bot: se lo avisa al anfitrión (que es quien maneja los bots). Va por el
+  // canal directo con el anfitrión si funciona (llega antes) y siempre también por Supabase, de
+  // resguardo; el anfitrión ignora el repetido por el id.
+  enviarGolpe(anfitrion, m) {
+    const msj = { ...m, gp: 1, de: this.miId, id: Math.random().toString(36).slice(2, 10) };
+    const par = this.pares.get(anfitrion);
+    if (par && par.dc?.readyState === 'open') { try { par.dc.send(JSON.stringify(msj)); } catch { /* */ } }
+    this.canal?.send({ type: 'broadcast', event: 'golpe', payload: msj });
   }
 
   get esAnfitrion() { return this.lista.length > 0 && this.lista[0].id === this.miId; }
