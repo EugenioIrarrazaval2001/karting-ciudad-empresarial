@@ -28,13 +28,14 @@ const ICE = [{ urls: 'stun:stun.l.google.com:19302' }];   // solo le dice a cada
 const VIVO_MS = 1600;         // sin respuesta en este tiempo, el canal directo se da por caído
 const PLAZO_CONEXION = 25000;  // pasado este tiempo sin conectar se muestra "por servidor"
 
-// espera a que el navegador termine de juntar sus direcciones posibles (o un máximo de 2,5 s)
+// espera un momento a que el navegador junte sus direcciones posibles (máximo 0,8 s); las que
+// aparezcan después se mandan aparte, una por una, a medida que salen
 function esperarIce(pc) {
   if (pc.iceGatheringState === 'complete') return Promise.resolve();
   return new Promise((ok) => {
     const fin = () => { clearTimeout(to); pc.removeEventListener('icegatheringstatechange', rev); ok(); };
     const rev = () => { if (pc.iceGatheringState === 'complete') fin(); };
-    const to = setTimeout(fin, 2500);
+    const to = setTimeout(fin, 800);
     pc.addEventListener('icegatheringstatechange', rev);
   });
 }
@@ -125,7 +126,13 @@ export class Red {
     this.cerrarPar(id);
     const pc = new RTCPeerConnection({ iceServers: ICE });
     const par = { id, pc, dc: null, iniciador, intentos, n: Math.random().toString(36).slice(2, 8),
-      tCreado: performance.now(), ultEco: 0, rtt: null, seq: 0, huboConexion: false };
+      tCreado: performance.now(), ultEco: 0, rtt: null, seq: 0, huboConexion: false,
+      sdpEnviado: false, cola: [] };
+    // direcciones que el navegador descubre DESPUÉS de haber mandado la oferta/respuesta
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate && par.sdpEnviado && this.pares.get(id) === par)
+        this.senal(id, { tipo: 'ice', n: par.n, c: ev.candidate.toJSON() });
+    };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed' || pc.connectionState === 'closed') par.ultEco = 0;
     };
@@ -153,14 +160,28 @@ export class Red {
       this.prepararDc(par, par.pc.createDataChannel('e', { ordered: false, maxRetransmits: 0 }));
       await par.pc.setLocalDescription(await par.pc.createOffer());
       await esperarIce(par.pc);
-      if (this.pares.get(id) !== par) return;
+      if (this.pares.get(id) !== par || !this.canal) return;
       this.senal(id, { tipo: 'oferta', n: par.n, sdp: par.pc.localDescription.sdp });
+      par.sdpEnviado = true;
     } catch { /* se reintenta en revisarPares */ }
   }
 
+  // aplica las direcciones del otro que llegaron antes de tener su oferta/respuesta lista
+  vaciarCola(par) {
+    for (const c of par.cola.splice(0)) par.pc.addIceCandidate(c).catch(() => {});
+  }
+
   async alSenal(m) {
-    if (!DIRECTO_ACTIVO || !m || m.para !== this.miId || typeof m.de !== 'string' || typeof m.sdp !== 'string') return;
+    if (!DIRECTO_ACTIVO || !m || m.para !== this.miId || typeof m.de !== 'string') return;
     try {
+      if (m.tipo === 'ice') {
+        const par = this.pares.get(m.de);
+        if (!par || par.n !== m.n || !m.c) return;
+        if (par.pc.remoteDescription) par.pc.addIceCandidate(m.c).catch(() => {});
+        else if (par.cola.length < 40) par.cola.push(m.c);
+        return;
+      }
+      if (typeof m.sdp !== 'string') return;
       if (m.tipo === 'oferta') {
         const previo = this.pares.get(m.de);
         if (previo && previo.n === m.n) return;
@@ -168,14 +189,18 @@ export class Red {
         par.n = m.n;
         par.pc.ondatachannel = (ev) => this.prepararDc(par, ev.channel);
         await par.pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+        this.vaciarCola(par);
         await par.pc.setLocalDescription(await par.pc.createAnswer());
         await esperarIce(par.pc);
-        if (this.pares.get(m.de) !== par) return;
+        if (this.pares.get(m.de) !== par || !this.canal) return;
         this.senal(m.de, { tipo: 'respuesta', n: par.n, sdp: par.pc.localDescription.sdp });
+        par.sdpEnviado = true;
       } else if (m.tipo === 'respuesta') {
         const par = this.pares.get(m.de);
-        if (par && par.iniciador && par.n === m.n && par.pc.signalingState === 'have-local-offer')
+        if (par && par.iniciador && par.n === m.n && par.pc.signalingState === 'have-local-offer') {
           await par.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp });
+          this.vaciarCola(par);
+        }
       }
     } catch { /* si falla, ese par sigue por Supabase */ }
   }
@@ -276,11 +301,28 @@ export class Red {
     clearInterval(this.relojPares);
     for (const id of [...this.pares.keys()]) this.cerrarPar(id);
     this.visto.clear(); this.firmaPares = '';
-    if (!this.canal) return;
-    const sb = await supabase();
-    try { await this.canal.untrack(); } catch { /* */ }
-    try { await sb.removeChannel(this.canal); } catch { /* */ }
+    const canal = this.canal;
+    if (!canal) return;
+    // la sala se da por cerrada DE INMEDIATO: mientras se despide del servidor siguen llegando
+    // avisos de la sala vieja, y sin esto se creaba una conexión directa "fantasma" con un jugador
+    // que después estorbaba al reencontrarse con él en la sala siguiente
     this.canal = null; this.lista = []; this.codigo = null;
+    const sb = await supabase();
+    try { await canal.untrack(); } catch { /* */ }
+    try { await sb.removeChannel(canal); } catch { /* */ }
+    for (const id of [...this.pares.keys()]) this.cerrarPar(id);
+    this.visto.clear();
+  }
+
+  // texto para la pantalla de diagnóstico (F3): estado de la conexión directa con cada jugador
+  diagPares() {
+    if (!DIRECTO_ACTIVO) return 'apagado';
+    const out = [];
+    for (const par of this.pares.values()) {
+      const nombre = this.lista.find(j => j.id === par.id)?.nombre || par.id.slice(0, 4);
+      out.push(nombre + '=' + (this.vivo(par.id) ? `ok ${Math.round(par.rtt)} ms` : `${par.pc.iceConnectionState}/${par.pc.connectionState} intento ${par.intentos + 1}`));
+    }
+    return out.join(', ') || 'nadie';
   }
 }
 

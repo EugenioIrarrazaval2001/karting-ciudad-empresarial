@@ -408,7 +408,7 @@ function diagnostico(bruto, fis, vis, dib) {
   if (DIAG.t < 1) return;
   const n = DIAG.n, r = escena.renderer;
   $('diag').textContent = `${Math.round(n / DIAG.t)} cuadros/s · peor cuadro ${DIAG.peor.toFixed(0)} ms · física ${(DIAG.fis / n).toFixed(1)} ms · pantalla ${(DIAG.vis / n).toFixed(1)} ms · dibujo ${(DIAG.dib / n).toFixed(1)} ms`
-    + ` · ${r.domElement.width}×${r.domElement.height} · calidad ${escena.calidad}/3 · ${J.part.length} karts · envíos servidor ${DIAG.envios}/s · directos ${DIAG.directos}/s · v${CONFIG.VERSION}`;
+    + ` · ${r.domElement.width}×${r.domElement.height} · calidad ${escena.calidad}/3 · ${J.part.length} karts · envíos servidor ${DIAG.envios}/s · directos ${DIAG.directos}/s · conexión directa: ${red.diagPares()} · v${CONFIG.VERSION}`;
   DIAG.t = 0; DIAG.n = 0; DIAG.fis = 0; DIAG.vis = 0; DIAG.dib = 0; DIAG.peor = 0; DIAG.envios = 0; DIAG.directos = 0;
 }
 
