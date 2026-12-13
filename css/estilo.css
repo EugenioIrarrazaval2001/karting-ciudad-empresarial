@@ -98,6 +98,8 @@ td.mejor { color: #3ee07a; font-weight: 700; }
 #camara-cuenta { color: #ffcf33; font-weight: 700; font-size: 18px; min-height: 22px; }
 #opciones-anfitrion { display: flex; flex-direction: column; gap: 10px; }
 #opciones-anfitrion.oculto { display: none; }
+#diag { position: fixed; top: 4px; left: 50%; transform: translateX(-50%); z-index: 50; padding: 4px 10px; border-radius: 6px;
+  background: rgba(0,0,0,.75); color: #9fffb0; font: 12px Consolas, monospace; white-space: nowrap; pointer-events: none; }
 #res-badge { font-size: 22px; font-weight: 800; color: #3ee07a; min-height: 28px; text-align: center; }
 kbd { display: inline-block; min-width: 30px; padding: 3px 8px; border-radius: 6px; background: #2a3142;
   border-bottom: 3px solid #12161f; text-align: center; font-weight: 700; font-family: inherit; }

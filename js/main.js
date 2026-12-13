@@ -9,7 +9,7 @@ import { crearKart, animarKart, etiquetaNombre } from './kart_modelo.js';
 import { Controles } from './controles.js';
 import { Sonido } from './audio.js';
 import { HUD } from './hud.js';
-import { Bot } from './bots.js';
+import { Bot, personalidades } from './bots.js';
 import { Cronometro, fmt, fmtMs, difS } from './carrera.js';
 import { guardarResultado, obtenerRecords, mejoresPersonales } from './records.js';
 import { Red, KartRemoto, codigoSala, hzEnvio } from './red.js';
@@ -150,8 +150,8 @@ function crearYo(slot, color = ROJO) {
   return p;
 }
 
-function crearBot(slot, k, hab, color) {
-  const b = new Bot(pista, k, hab);
+function crearBot(slot, k, hab, color, pers) {
+  const b = new Bot(pista, k, hab, pers);
   const g = pista.grilla(slot);
   const pr = pista.proyectar(g.x, g.y);
   b.colocar(g.s - pista.L, pr.lat);
@@ -227,11 +227,11 @@ function clasificacion() {
 function iniciarDemo() {
   limpiarParticipantes();
   J.modo = 'demo'; J.estado = 'menu'; J.vueltas = CONFIG.VUELTAS;
-  const colores = coloresAlAzar(5);
+  const colores = coloresAlAzar(5), pers = personalidades(5);
   for (let k = 0; k < 5; k++) {
-    const p = crearBot(k, k, 1.0, colores[k]);
-    p.obj.s += k * 60;               // repartidos por la pista
-    p.obj.s0 = p.obj.s; p.obj.offIni = 0;
+    const p = crearBot(k, k, 0.95, colores[k], pers[k]);
+    p.obj.colocar(p.obj.s + k * 60);  // repartidos por la pista, cada uno en su trazada
+    p.obj.reaccion = 0;
     J.part.push(p);
   }
   J.demoT = 0; J.demoIdx = 0;
@@ -249,7 +249,8 @@ function iniciarSolo(cfg) {
   const yo = crearYo(0, ROJO);                         // tú: siempre rojo
   J.part.push(yo); J.yo = yo;
   const colores = coloresAlAzar(cfg.bots, [ROJO]);       // bots: colores al azar, distintos al tuyo
-  for (let k = 0; k < cfg.bots; k++) J.part.push(crearBot(k + 1, k, cfg.dificultad, colores[k]));
+  const pers = personalidades(cfg.bots);                  // la dificultad mueve el promedio; la dispersión es fija
+  for (let k = 0; k < cfg.bots; k++) J.part.push(crearBot(k + 1, k, cfg.dificultad, colores[k], pers[k]));
   prepararCarrera(cfg);
 }
 
@@ -276,10 +277,11 @@ function iniciarMulti(payload) {
   J.anfitrionCarrera = payload.anfitrion;
   const nb = Math.max(0, Math.min(MAX_KARTS - payload.grilla.length, Math.round(+payload.bots?.n || 0)));
   const hab = Math.max(0.7, Math.min(1.2, +payload.bots?.hab || 0.95));
+  const persBots = payload.anfitrion === red.miId ? personalidades(nb) : [];
   for (let k = 0; k < nb; k++) {
     const slot = payload.grilla.length + k, color = colorSeguro(payload.bots.colores?.[k]);
     if (payload.anfitrion === red.miId) {
-      J.part.push(crearBot(slot, k, hab, color));
+      J.part.push(crearBot(slot, k, hab, color, persBots[k]));
     } else {
       const g = pista.grilla(slot), nombre = `Bot ${k + 1}`;
       const r = new KartRemoto('bot' + k, nombre, color);
@@ -382,13 +384,31 @@ function bucle(t) {
   const bloqueado = J.pausa || J.menuAbierto || J.estado !== 'carrera' || (J.yo && J.yo.cron.terminado);
   J.entrada = controles.leer(dt);
   if (bloqueado && J.estado !== 'cuenta') J.entrada = ENTRADA_CERO;
+  const t0 = performance.now();
   if (!J.pausa) {
     acumulado += dt;
     while (acumulado >= H) { guardarAnteriores(); pasoFisico(H); acumulado -= H; }
   }
+  const t1 = performance.now();
   visual(dt, acumulado / H);
+  const t2 = performance.now();
   escena.renderer.render(escena.scene, escena.camara);
+  const t3 = performance.now();
   calidadAuto(bruto);
+  diagnostico(bruto, t1 - t0, t2 - t1, t3 - t2);
+}
+
+// Tecla F3: muestra arriba al centro los cuadros por segundo y cuánto tarda cada parte del juego.
+// Sirve para saber de dónde viene un "lag": del PC (cuadros bajos) o de la red (envíos).
+const DIAG = { on: false, t: 0, n: 0, fis: 0, vis: 0, dib: 0, peor: 0, envios: 0 };
+function diagnostico(bruto, fis, vis, dib) {
+  if (!DIAG.on) return;
+  DIAG.t += bruto; DIAG.n++; DIAG.fis += fis; DIAG.vis += vis; DIAG.dib += dib; DIAG.peor = Math.max(DIAG.peor, bruto * 1000);
+  if (DIAG.t < 1) return;
+  const n = DIAG.n, r = escena.renderer;
+  $('diag').textContent = `${Math.round(n / DIAG.t)} cuadros/s · peor cuadro ${DIAG.peor.toFixed(0)} ms · física ${(DIAG.fis / n).toFixed(1)} ms · pantalla ${(DIAG.vis / n).toFixed(1)} ms · dibujo ${(DIAG.dib / n).toFixed(1)} ms`
+    + ` · ${r.domElement.width}×${r.domElement.height} · calidad ${escena.calidad}/3 · ${J.part.length} karts · envíos ${DIAG.envios}/s · v${CONFIG.VERSION}`;
+  DIAG.t = 0; DIAG.n = 0; DIAG.fis = 0; DIAG.vis = 0; DIAG.dib = 0; DIAG.peor = 0; DIAG.envios = 0;
 }
 
 function pasoFisico(h) {
@@ -431,7 +451,13 @@ function pasoFisico(h) {
       for (const p of J.part) {
         if (p === yo || p.abandono) continue;
         const q = pose(p);
-        fis.choqueKart(q.x, q.y, q.psi, Math.cos(q.psi) * q.v, Math.sin(q.psi) * q.v);
+        // un bot que lleva rato atascado sigue de largo "a través" por un momento: en ese rato no
+        // empuja al jugador (si no, lo aplastaría contra el muro)
+        if (p.tipo === 'bot' && p.obj.pasarT > 0) continue;
+        const vRel = Math.hypot(fis.u * Math.cos(fis.psi) - Math.cos(q.psi) * q.v, fis.u * Math.sin(fis.psi) - Math.sin(q.psi) * q.v);
+        const toco = fis.choqueKart(q.x, q.y, q.psi, Math.cos(q.psi) * q.v, Math.sin(q.psi) * q.v);
+        // el bot también siente el golpe: se desplaza, pierde velocidad y puede perder el control
+        if (toco && p.tipo === 'bot') p.obj.golpe(fis.x, fis.y, 0.3 + vRel / 4);
       }
       const pr = pista.proyectar(fis.x, fis.y, yo.idx);
       yo.idx = pr.i;
@@ -602,7 +628,7 @@ function visual(dt, alfa = 1) {
   if (J.modo === 'multi' && (J.estado === 'carrera' || J.estado === 'cuenta' || J.estado === 'resultados')) {
     J.envioT += dt;
     if (J.envioT >= 1 / hzEnvio(personas())) {
-      J.envioT = 0;
+      J.envioT = 0; DIAG.envios++;
       red.enviarEstado({ i: red.miId, c: J.carreraId, x: +fis.x.toFixed(2), y: +fis.y.toFixed(2), p: +fis.psi.toFixed(3),
         v: +fis.u.toFixed(2), d: +fis.delta.toFixed(3), pr: +c.prog.toFixed(1), f: c.terminado ? 1 : 0,
         ...(c.terminado ? { tt: c.total, mv: c.mejor } : {}),
@@ -785,6 +811,7 @@ function configurarUI() {
     Enter: () => elegirCamara(J.camara), NumpadEnter: () => elegirCamara(J.camara),
     KeyM: () => { const on = sonido.alternarMusica(); if (J.modo !== 'demo') hud.mensaje(on ? 'Música ON' : 'Música OFF', 1); },
     KeyR: () => reubicar(),
+    F3: () => { DIAG.on = !DIAG.on; $('diag').classList.toggle('oculto', !DIAG.on); $('diag').textContent = 'midiendo…'; },
     Escape: () => {
       if (J.estado !== 'cuenta' && J.estado !== 'carrera') return;
       if (J.reanudando || !J.pausa) abrirPausa();   // en la cuenta 3-2-1, Esc vuelve a pausar

@@ -15,7 +15,7 @@ export class Controles {
       // (por ejemplo el del código de sala) no debe bloquear las teclas durante la carrera
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT') && t.offsetParent !== null) return;
-      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'F3'].includes(e.code)) e.preventDefault();
       if (!e.repeat && this.alPresionar[e.code]) this.alPresionar[e.code]();
       this.teclas.add(e.code);
     });
