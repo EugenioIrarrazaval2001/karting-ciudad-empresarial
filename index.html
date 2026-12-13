@@ -10,22 +10,23 @@
     { "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-        "./js/audio.js": "./js/audio.js?v=1.11.2",
-        "./js/bots.js": "./js/bots.js?v=1.11.2",
-        "./js/carrera.js": "./js/carrera.js?v=1.11.2",
-        "./js/config.js": "./js/config.js?v=1.11.2",
-        "./js/controles.js": "./js/controles.js?v=1.11.2",
-        "./js/escena.js": "./js/escena.js?v=1.11.2",
-        "./js/fantasma.js": "./js/fantasma.js?v=1.11.2",
-        "./js/fisica.js": "./js/fisica.js?v=1.11.2",
-        "./js/hud.js": "./js/hud.js?v=1.11.2",
-        "./js/kart_modelo.js": "./js/kart_modelo.js?v=1.11.2",
-        "./js/main.js": "./js/main.js?v=1.11.2",
-        "./js/pista.js": "./js/pista.js?v=1.11.2",
-        "./js/records.js": "./js/records.js?v=1.11.2",
-        "./js/red.js": "./js/red.js?v=1.11.2",
-        "./js/red_local.js": "./js/red_local.js?v=1.11.2",
-        "./js/supa.js": "./js/supa.js?v=1.11.2"
+        "./js/audio.js": "./js/audio.js?v=1.12.0",
+        "./js/bots.js": "./js/bots.js?v=1.12.0",
+        "./js/carrera.js": "./js/carrera.js?v=1.12.0",
+        "./js/config.js": "./js/config.js?v=1.12.0",
+        "./js/controles.js": "./js/controles.js?v=1.12.0",
+        "./js/escena.js": "./js/escena.js?v=1.12.0",
+        "./js/fantasma.js": "./js/fantasma.js?v=1.12.0",
+        "./js/fisica.js": "./js/fisica.js?v=1.12.0",
+        "./js/hud.js": "./js/hud.js?v=1.12.0",
+        "./js/kart_modelo.js": "./js/kart_modelo.js?v=1.12.0",
+        "./js/main.js": "./js/main.js?v=1.12.0",
+        "./js/pista.js": "./js/pista.js?v=1.12.0",
+        "./js/records.js": "./js/records.js?v=1.12.0",
+        "./js/red.js": "./js/red.js?v=1.12.0",
+        "./js/red_local.js": "./js/red_local.js?v=1.12.0",
+        "./js/supa.js": "./js/supa.js?v=1.12.0",
+        "./js/torre.js": "./js/torre.js?v=1.12.0"
     } }
   </script>
 </head>
@@ -35,6 +36,7 @@
 
   <!-- ===================== HUD ===================== -->
   <div id="hud" class="oculto">
+    <div id="col-izq">
     <div id="panel-tiempos">
       <div class="fila grande"><span>VUELTA</span><b id="h-vuelta">1/10</b></div>
       <div class="fila grande"><span>POS</span><b id="h-pos">1/1</b></div>
@@ -43,6 +45,8 @@
       <div class="fila"><span>Vuelta actual</span><b id="h-actual">0:00.000</b></div>
       <div class="fila"><span>Última</span><b id="h-ultima">—</b></div>
       <div class="fila"><span>Mejor</span><b id="h-mejor">—</b></div>
+    </div>
+    <div id="torre" class="oculto"></div>
     </div>
     <canvas id="minimapa" width="300" height="230"></canvas>
     <canvas id="velocimetro" width="240" height="240"></canvas>
@@ -67,6 +71,19 @@
       <h1>KARTING <span>CIUDAD EMPRESARIAL</span></h1>
       <div class="tarjeta">
         <label>Tu nombre <input id="in-nombre" maxlength="20" autocomplete="off"></label>
+        <div class="linea foto-linea">
+          <span id="foto-vista" class="foto-vista"></span>
+          <button id="b-foto" class="chico">TOMAR FOTO</button>
+          <button id="b-foto-quitar" class="chico oculto">QUITAR</button>
+        </div>
+        <div id="foto-camara" class="oculto">
+          <video id="foto-video" autoplay playsinline muted></video>
+          <div class="linea">
+            <button id="b-foto-capturar" class="chico primario">CAPTURAR</button>
+            <button id="b-foto-cancelar" class="chico">CANCELAR</button>
+          </div>
+          <div id="foto-aviso" class="sub"></div>
+        </div>
       </div>
       <div class="botones">
         <button id="b-solo" class="primario">UN JUGADOR</button>
@@ -167,6 +184,6 @@
     </section>
   </div>
 
-  <script type="module" src="js/main.js?v=1.11.2"></script>
+  <script type="module" src="js/main.js?v=1.12.0"></script>
 </body>
 </html>

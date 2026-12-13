@@ -14,6 +14,10 @@ import { Cronometro, fmt, fmtMs, difS } from './carrera.js';
 import { guardarResultado, obtenerRecords, mejoresPersonales, revisarAdmin, ocultarRecord } from './records.js';
 import { Red, KartRemoto, codigoSala, hzEnvio, HZ_DIRECTO } from './red.js';
 import { multijugadorDisponible, redLocal } from './supa.js';
+import { Diferencias, Torre, ventana, miFoto, guardarFoto, capturarFoto, fotoSegura } from './torre.js';
+
+const difs = new Diferencias();
+const torre = new Torre(document.getElementById('torre'));
 
 const $ = (id) => document.getElementById(id);
 // 14 colores bien distintos (máximo 14 karts en pista). El primero (rojo) es el tuyo en un jugador.
@@ -141,7 +145,7 @@ function crearYo(slot, color = ROJO) {
   fis.reset(g.x, g.y, g.rumbo);
   const nombre = miNombre();
   const p = {
-    id: red.miId, nombre, color, tipo: 'yo', obj: fis,
+    id: red.miId, nombre, color, tipo: 'yo', obj: fis, foto: miFoto(),
     cron: new Cronometro(pista.L, J.vueltas), modelo: nuevoModelo(color, nombre, false),
   };
   const pr = pista.proyectar(g.x, g.y);
@@ -221,6 +225,37 @@ function clasificacion() {
     .sort((a, b) => (a.t && b.t) ? a.total - b.total : (a.t ? -1 : b.t ? 1 : b.prog - a.prog));
 }
 
+// Filas de la torre de tiempos: los karts más cercanos a ti en la clasificación y cuánto tiempo
+// te sacan (−, en rojo) o les sacas (+, en verde).
+function filasTorre(yo) {
+  const cls = J.cls, [a, b] = ventana(cls.length, J.pos), out = [];
+  const corriendo = J.estado === 'carrera' || J.estado === 'resultados';
+  const miProg = progreso(yo), t = J.tCarrera, L = pista.L, yoFin = yo.cron.terminado;
+  for (let i = a; i < b; i++) {
+    const p = cls[i].p;
+    let txt = '', signo = 0;
+    if (p !== yo && corriendo) {
+      const fin = terminado(p);
+      if (yoFin) {                                   // ya llegué: diferencia de tiempos finales
+        if (fin && totalDe(p) != null) { const d = totalDe(p) - yo.cron.total; signo = d < 0 ? -1 : 1; txt = (d < 0 ? '−' : '+') + Math.abs(d).toFixed(1); }
+      } else if (fin) { txt = 'FIN'; signo = -1; }
+      else {
+        const pr = progreso(p), d = pr - miProg, vueltas = Math.floor(Math.abs(d) / L);
+        signo = d > 0 ? -1 : 1;
+        if (vueltas >= 1) txt = (d > 0 ? '−' : '+') + vueltas + ' V';
+        else {
+          let s = d > 0 ? difs.ventaja(p.id, yo.id, miProg, t) : difs.ventaja(yo.id, p.id, pr, t);
+          if (s == null) s = Math.abs(d) / Math.max(4, Math.abs(yo.obj.u));
+          txt = (d > 0 ? '−' : '+') + (s < 100 ? s.toFixed(1) : Math.round(s));
+        }
+      }
+    }
+    out.push({ pos: i + 1, nombre: p.nombre, color: p.color, foto: p.foto || null,
+      persona: p.tipo === 'yo' || (p.tipo === 'remoto' && !p.esBot), yo: p === yo, dif: txt, signo });
+  }
+  return out;
+}
+
 // ============================================================================
 //  MODOS
 // ============================================================================
@@ -268,7 +303,8 @@ function iniciarMulti(payload) {
       const r = new KartRemoto(id, pf.nombre, pf.color);
       const g = pista.grilla(slot);
       r.x = g.x; r.y = g.y; r.psi = g.rumbo; r.prog = g.s - pista.L;
-      J.part.push({ id, nombre: pf.nombre, color: pf.color, tipo: 'remoto', obj: r, modelo: nuevoModelo(pf.color, pf.nombre, true) });
+      J.part.push({ id, nombre: pf.nombre, color: pf.color, tipo: 'remoto', obj: r, modelo: nuevoModelo(pf.color, pf.nombre, true),
+        foto: fotoSegura(red.lista.find(j => j.id === id)?.foto) });   // la foto viene en los datos de la sala
     }
   });
   if (!J.yo) { mostrar('p-multi'); return; }   // no estaba en la grilla
@@ -306,6 +342,7 @@ function prepararCarrera() {
   J.resultadoGuardado = null;
   J.contrarioT = 0;
   J.cls = null;
+  difs.reiniciar();
   reiniciarCal();
   camIniciada = false;
   controles.limpiar();
@@ -572,8 +609,15 @@ function visual(dt, alfa = 1) {
   const enCurso = J.estado === 'carrera' && !c.terminado;
   const tVuelta = J.estado === 'cuenta' ? 0 : (c.terminado ? c.vueltas[c.vueltas.length - 1] : J.tCarrera - c.tIniVuelta);
   // la posición en carrera no cambia 60 veces por segundo: se recalcula 5 veces por segundo
+  // cada kart anota a qué hora pasa por cada punto de la pista (para las diferencias de tiempo)
+  if (J.estado === 'carrera' || J.estado === 'resultados')
+    for (const p of J.part) if (!p.abandono) difs.registrar(p.id, progreso(p), J.tCarrera);
   J.clsT = (J.clsT || 0) - dt;
-  if (J.clsT <= 0 || !J.cls) { J.clsT = 0.2; J.cls = clasificacion(); J.pos = J.cls.findIndex(x => x.p === yo) + 1; }
+  if (J.clsT <= 0 || !J.cls) {
+    J.clsT = 0.2; J.cls = clasificacion(); J.pos = J.cls.findIndex(x => x.p === yo) + 1;
+    torre.mostrar(J.cls.length > 1);
+    if (J.cls.length > 1) torre.pintar(filasTorre(yo));
+  }
   const D = J.hudDatos || (J.hudDatos = {});
   D.vuelta = c.vueltaActual; D.N = J.vueltas; D.pos = J.pos; D.nPart = J.cls.length;
   D.total = c.terminado ? c.total : J.tCarrera; D.actual = tVuelta;
@@ -735,11 +779,53 @@ function exigirNombre() {
   return false;
 }
 
+// Foto del piloto: se toma con la cámara del computador, se guarda solo en este navegador y en
+// multijugador se manda a los demás jugadores de la sala (no se guarda en ningún servidor).
+function configurarFoto() {
+  let flujo = null;
+  const vista = $('foto-vista'), caja = $('foto-camara'), video = $('foto-video'), aviso = $('foto-aviso');
+  const pintar = () => {
+    const f = miFoto();
+    vista.textContent = '';
+    if (f) { const im = new Image(); im.src = f; im.alt = ''; vista.appendChild(im); } else vista.textContent = 'sin foto';
+    $('b-foto').textContent = f ? 'CAMBIAR FOTO' : 'TOMAR FOTO';
+    $('b-foto-quitar').classList.toggle('oculto', !f);
+  };
+  const cerrar = () => {
+    if (flujo) for (const tr of flujo.getTracks()) tr.stop();      // apaga la cámara
+    flujo = null; video.srcObject = null;
+    caja.classList.add('oculto'); $('b-foto').disabled = false;
+  };
+  $('b-foto').onclick = async () => {
+    aviso.textContent = '';
+    caja.classList.remove('oculto'); $('b-foto').disabled = true;
+    try {
+      flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 320, facingMode: 'user' }, audio: false });
+      video.srcObject = flujo;
+    } catch {
+      aviso.textContent = 'No se pudo usar la cámara. Revisa el permiso del navegador.';
+      $('b-foto').disabled = false;
+    }
+  };
+  $('b-foto-capturar').onclick = () => {
+    const f = capturarFoto(video);
+    if (!f) { aviso.textContent = 'La cámara todavía no está lista.'; return; }
+    guardarFoto(f); cerrar(); pintar();
+  };
+  $('b-foto-cancelar').onclick = cerrar;
+  $('b-foto-quitar').onclick = () => { guardarFoto(null); pintar(); };
+  // al salir del menú (o esconder la pestaña) la cámara no debe quedar encendida
+  for (const id of ['b-solo', 'b-multi', 'b-records']) $(id).addEventListener('click', cerrar);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cerrar(); });
+  pintar();
+}
+
 function configurarUI() {
   const nom = $('in-nombre');
   nom.value = localStorage.getItem('kh_nombre') || '';
   nom.addEventListener('input', () => { localStorage.setItem('kh_nombre', nom.value.trim()); nom.style.borderColor = ''; });
   localStorage.removeItem('kh_color');   // ya no se elige color
+  configurarFoto();
   const vGuardadas = localStorage.getItem('kh_vueltas') || String(CONFIG.VUELTAS);
   for (const id of ['in-vueltas', 'in-vueltas-m']) $(id).value = vGuardadas;
   $('in-bots').value = localStorage.getItem('kh_bots') || '3';
@@ -932,6 +1018,8 @@ function configurarRed() {
         + (j.id === red.miId ? '' : ({ directo: '  · conexión directa', conectando: '  · conectando…', servidor: '  · por servidor' })[red.estadoPar(j.id)] || '')
         + (j.version !== CONFIG.VERSION ? `  ⚠ otra versión (${j.version || 'antigua'}): debe recargar con Ctrl+F5` : '');
       if (j.version !== CONFIG.VERSION) li.style.color = '#ffb347';
+      const foto = fotoSegura(j.foto);
+      if (foto) { const im = new Image(); im.src = foto; im.alt = ''; im.className = 'sala-foto'; li.prepend(im); }
       ul.appendChild(li);
     });
     const anf = red.esAnfitrion;
@@ -1002,7 +1090,7 @@ async function entrarSala(codigo, creador = false) {
   $('multi-sala').classList.remove('oculto');
   $('sala-codigo').textContent = codigo;
   try {
-    await red.entrar(codigo, { nombre: miNombre(), version: CONFIG.VERSION, creador });
+    await red.entrar(codigo, { nombre: miNombre(), version: CONFIG.VERSION, creador, foto: miFoto() });
   } catch (e) {
     $('sala-estado').textContent = 'No se pudo conectar: ' + e.message;
     $('multi-entrar').classList.remove('oculto');
