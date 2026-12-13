@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Karting Ciudad Empresarial</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏁</text></svg>">
+  <link rel="stylesheet" href="css/estilo.css">
+  <script type="importmap">
+    { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <canvas id="lienzo"></canvas>
+
+  <!-- ===================== HUD ===================== -->
+  <div id="hud" class="oculto">
+    <div id="panel-tiempos">
+      <div class="fila grande"><span>VUELTA</span><b id="h-vuelta">1/10</b></div>
+      <div class="fila grande"><span>POS</span><b id="h-pos">1/1</b></div>
+      <div class="sep"></div>
+      <div class="fila"><span>Total</span><b id="h-total">0:00.000</b></div>
+      <div class="fila"><span>Vuelta actual</span><b id="h-actual">0:00.000</b></div>
+      <div class="fila"><span>Última</span><b id="h-ultima">—</b></div>
+      <div class="fila"><span>Mejor</span><b id="h-mejor">—</b></div>
+    </div>
+    <canvas id="minimapa" width="300" height="230"></canvas>
+    <canvas id="velocimetro" width="240" height="240"></canvas>
+    <div id="h-mensaje"></div>
+    <div id="h-contrario" class="oculto">⚠ SENTIDO CONTRARIO ⚠</div>
+    <div id="semaforo" class="oculto">
+      <div class="luz"></div><div class="luz"></div><div class="luz"></div><div class="luz"></div><div class="luz"></div>
+    </div>
+    <div id="h-ayuda">←/→ doblar · A acelerar · Z frenar · C cámara · R reubicar (+2 s) · M música · Esc pausa <span class="credito">· Suelo © Google</span></div>
+  </div>
+
+  <!-- ===================== PANTALLAS ===================== -->
+  <div id="pantallas">
+
+    <section id="p-cargando" class="pantalla activa">
+      <h1>KARTING <span>CIUDAD EMPRESARIAL</span></h1>
+      <p class="sub">Cargando pista…</p>
+      <div class="barra"><div id="barra-carga"></div></div>
+    </section>
+
+    <section id="p-menu" class="pantalla">
+      <h1>KARTING <span>CIUDAD EMPRESARIAL</span></h1>
+      <div class="tarjeta">
+        <label>Tu nombre <input id="in-nombre" maxlength="20" autocomplete="off"></label>
+      </div>
+      <div class="botones">
+        <button id="b-solo" class="primario">UN JUGADOR</button>
+        <button id="b-multi">MULTIJUGADOR</button>
+        <button id="b-records">RÉCORDS</button>
+      </div>
+    </section>
+
+    <section id="p-solo" class="pantalla">
+      <h2>Un jugador</h2>
+      <div class="tarjeta">
+        <label>Rivales de la CPU
+          <select id="in-bots">
+            <option value="0">Ninguno (contra el reloj)</option>
+            <option value="1">1</option><option value="3" selected>3</option><option value="5">5</option><option value="7">7</option>
+          </select>
+        </label>
+        <label>Dificultad CPU
+          <select id="in-dificultad">
+            <option value="0.86">Fácil</option><option value="0.95" selected>Normal</option><option value="1.03">Difícil</option>
+          </select>
+        </label>
+        <label>Vueltas <input type="number" id="in-vueltas" min="1" max="50" step="1" value="10"></label>
+      </div>
+      <div class="botones">
+        <button id="b-solo-ir" class="primario">¡A CORRER!</button>
+        <button class="b-volver">Volver</button>
+      </div>
+    </section>
+
+    <section id="p-multi" class="pantalla">
+      <h2>Multijugador</h2>
+      <div id="multi-sin-config" class="tarjeta oculto">
+        <p>El multijugador necesita Supabase configurado en <code>js/config.js</code>. Mira <b>GUIA_DEPLOY.md</b> (paso 2). Toma ~5 minutos.</p>
+      </div>
+      <div id="multi-entrar" class="tarjeta">
+        <button id="b-crear-sala" class="primario">CREAR SALA</button>
+        <div class="o">o únete con un código</div>
+        <div class="linea"><input id="in-codigo" maxlength="4" placeholder="ABCD" autocomplete="off"><button id="b-unirse">UNIRSE</button></div>
+      </div>
+      <div id="multi-sala" class="tarjeta oculto">
+        <p>Código de la sala: <b id="sala-codigo" class="codigo">----</b> <span class="sub">(compártelo con tus compañeros)</span></p>
+        <ul id="sala-lista"></ul>
+        <p id="sala-estado" class="sub"></p>
+        <label id="fila-vueltas-m" class="oculto">Vueltas <input type="number" id="in-vueltas-m" min="1" max="50" step="1" value="10"></label>
+        <button id="b-iniciar-multi" class="primario oculto">INICIAR CARRERA</button>
+      </div>
+      <div class="botones"><button id="b-salir-sala" class="b-volver">Volver</button></div>
+    </section>
+
+    <section id="p-records" class="pantalla">
+      <h2>Récords de vuelta rápida</h2>
+      <div class="tabla-wrap"><table id="tabla-records"></table></div>
+      <div class="botones"><button class="b-volver">Volver</button></div>
+    </section>
+
+
+    <section id="p-pausa" class="pantalla">
+      <h2>Pausa</h2>
+      <div class="tarjeta">
+        <label>Música <input type="range" id="in-musica" min="0" max="100" value="45"></label>
+        <label>Efectos <input type="range" id="in-efectos" min="0" max="100" value="80"></label>
+      </div>
+      <div class="botones">
+        <button id="b-continuar" class="primario">CONTINUAR</button>
+        <button id="b-reiniciar">REINICIAR CARRERA</button>
+        <button id="b-abandonar">ABANDONAR</button>
+      </div>
+    </section>
+
+    <section id="p-resultados" class="pantalla">
+      <h2 id="res-titulo">Resultados</h2>
+      <div id="res-badge"></div>
+      <div class="columnas">
+        <div class="tarjeta"><h3>Clasificación</h3><table id="res-clasif"></table></div>
+        <div class="tarjeta"><h3>Tus vueltas</h3><table id="res-vueltas"></table></div>
+      </div>
+      <p class="sub" id="res-guardado"></p>
+      <div class="botones">
+        <button id="b-revancha" class="primario">OTRA CARRERA</button>
+        <button id="b-res-records">VER RÉCORDS</button>
+        <button id="b-res-menu">MENÚ</button>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="js/main.js?v=1.6.1"></script>
+</body>
+</html>

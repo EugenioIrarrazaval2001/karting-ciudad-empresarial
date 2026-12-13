@@ -1,0 +1,172 @@
+// Multijugador con Supabase Realtime (sin servidor propio):
+//  - "presence" para la sala de espera (quién está, quién es el anfitrión)
+//  - "broadcast" para el inicio de la carrera, el estado de cada kart y los resultados.
+// Cada jugador simula su propio kart y envía su posición unas veces por segundo;
+// los demás karts se dibujan interpolando esas posiciones.
+import { clienteRealtime as supabase } from './supa.js';
+import { CONFIG } from './config.js';
+
+// Frecuencia de envío de posición. Supabase (plan gratis) permite ~100 mensajes/s por
+// proyecto y cada envío cuenta 1 + (número de receptores): n·hz·n <= ~90.
+export function hzEnvio(n) { return Math.max(1.5, Math.min(10, 90 / (n * n))); }
+
+export function codigoSala() {
+  const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let c = ''; for (let i = 0; i < 4; i++) c += L[Math.floor(Math.random() * L.length)];
+  return c;
+}
+
+export class Red {
+  constructor() {
+    this.miId = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random())).slice(0, 12);
+    this.canal = null;
+    this.codigo = null;
+    this.tJoin = 0;
+    this.alCambiarSala = () => {};
+    this.alIniciar = () => {};
+    this.alEstado = () => {};
+    this.alFin = () => {};
+    this.alSalir = () => {};
+    this.lista = [];
+    this.perfil = null;
+  }
+
+  async entrar(codigo, perfil) {
+    await this.salir();
+    const sb = await supabase();
+    if (!sb) throw new Error('Supabase no está configurado');
+    this.codigo = codigo.toUpperCase();
+    this.tJoin = Date.now();
+    this.perfil = perfil;
+    const canal = sb.channel('kh-sala-' + this.codigo, {
+      config: { broadcast: { self: false, ack: false }, presence: { key: this.miId } },
+    });
+    canal.on('presence', { event: 'sync' }, () => this.sincronizar());
+    canal.on('presence', { event: 'leave' }, ({ key }) => this.alSalir(key));
+    canal.on('broadcast', { event: 'inicio' }, ({ payload }) => this.alIniciar(payload));
+    canal.on('broadcast', { event: 'e' }, ({ payload }) => this.alEstado(payload));
+    canal.on('broadcast', { event: 'fin' }, ({ payload }) => this.alFin(payload));
+    this.canal = canal;
+    await new Promise((ok, mal) => {
+      const to = setTimeout(() => mal(new Error('Tiempo de espera agotado al conectar')), 12000);
+      canal.subscribe(async (st) => {
+        if (st === 'SUBSCRIBED') {
+          clearTimeout(to);
+          await canal.track({ ...perfil, t: this.tJoin, enCarrera: false });
+          ok();
+        } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { clearTimeout(to); mal(new Error(st)); }
+      });
+    });
+  }
+
+  sincronizar() {
+    if (!this.canal) return;
+    const st = this.canal.presenceState();
+    this.lista = Object.entries(st).map(([id, metas]) => ({ id, ...metas[0] }))
+      .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+    this.alCambiarSala(this.lista);
+  }
+
+  get esAnfitrion() { return this.lista.length > 0 && this.lista[0].id === this.miId; }
+
+  async marcarEnCarrera(v) {
+    if (this.canal) await this.canal.track({ ...this.perfil, t: this.tJoin, enCarrera: v }).catch(() => {});
+  }
+
+  // El anfitrión arma la grilla y reparte un color al azar distinto a cada jugador;
+  // todos usan esa misma asignación, así cada kart se ve del mismo color en todas las pantallas.
+  iniciar(paleta, vueltas) {
+    const jugadores = this.lista.filter(j => !j.enCarrera).slice(0, CONFIG.MAX_JUGADORES);
+    const colores = paleta.slice();
+    for (let i = colores.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [colores[i], colores[k]] = [colores[k], colores[i]]; }
+    const payload = {
+      carreraId: Math.random().toString(36).slice(2, 10),
+      vueltas,
+      grilla: jugadores.map(j => j.id),
+      perfiles: Object.fromEntries(jugadores.map((j, i) => [j.id, { nombre: j.nombre, color: colores[i % colores.length] }])),
+    };
+    this.canal.send({ type: 'broadcast', event: 'inicio', payload });
+    this.alIniciar(payload);
+  }
+
+  enviarEstado(e) { this.canal?.send({ type: 'broadcast', event: 'e', payload: e }); }
+  enviarFin(r) { this.canal?.send({ type: 'broadcast', event: 'fin', payload: r }); }
+
+  async salir() {
+    if (!this.canal) return;
+    const sb = await supabase();
+    try { await this.canal.untrack(); } catch { /* */ }
+    try { await sb.removeChannel(this.canal); } catch { /* */ }
+    this.canal = null; this.lista = []; this.codigo = null;
+  }
+}
+
+const angDif = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+const ADELANTO = 0.06;   // s: compensa el retraso típico de la red
+
+// Kart remoto con predicción ("dead reckoning"): desde el último estado recibido se proyecta
+// dónde va AHORA usando su velocidad y su giro (avanza en arco). Cuando llega un estado nuevo,
+// la diferencia entre lo dibujado y lo real se corrige suavemente en ~0,15 s, sin saltos.
+export class KartRemoto {
+  constructor(id, nombre, color) {
+    this.id = id; this.nombre = nombre; this.color = color;
+    this.base = null;                         // último estado recibido
+    this.x = 0; this.y = 0; this.psi = 0; this.v = 0; this.delta = 0;
+    this.offX = 0; this.offY = 0; this.offPsi = 0;
+    this.prog = -10; this.terminado = false; this.total = null; this.mejor = null;
+    this.giroRuedas = 0; this.rpm = 1800; this.ay = 0; this.ax = 0;
+    this.ultimo = 0;
+  }
+
+  // posición predicha h segundos después del estado b
+  predecir(b, h, out) {
+    const psi = b.psi + b.r * h;
+    if (Math.abs(b.r) < 1e-3) {
+      out.x = b.x + Math.cos(b.psi) * b.v * h;
+      out.y = b.y + Math.sin(b.psi) * b.v * h;
+    } else {
+      const R = b.v / b.r;
+      out.x = b.x + R * (Math.sin(psi) - Math.sin(b.psi));
+      out.y = b.y - R * (Math.cos(psi) - Math.cos(b.psi));
+    }
+    out.psi = psi;
+    return out;
+  }
+
+  recibir(e, ahora) {
+    const ant = this.base;
+    // giro: promedio entre lo medido (cambio de rumbo entre mensajes) y lo que dice el volante
+    const rVolante = e.v * Math.tan(e.d || 0) / 1.05;
+    let r = rVolante;
+    if (ant) {
+      const dts = (ahora - ant.t) / 1000;
+      if (dts > 0.02 && dts < 1.5) r = 0.5 * rVolante + 0.5 * angDif(e.p, ant.psi) / dts;
+      this.ax = ant && dts > 0.02 ? (e.v - ant.v) / dts : 0;
+    }
+    const nuevo = { t: ahora, x: e.x, y: e.y, psi: e.p, v: e.v, r: Math.max(-4, Math.min(4, r)), d: e.d || 0 };
+    if (ant) {
+      // lo que se está dibujando ahora vs. dónde dice el estado nuevo que está (con adelanto)
+      const p = this.predecir(nuevo, ADELANTO, {});
+      const ex = this.x - p.x, ey = this.y - p.y;
+      if (Math.hypot(ex, ey) < 3) { this.offX = ex; this.offY = ey; this.offPsi = angDif(this.psi, p.psi); }
+      else { this.offX = this.offY = this.offPsi = 0; }   // salto grande (reubicó): sin suavizar
+    }
+    this.base = nuevo;
+    this.prog = e.pr;
+    if (e.f) this.terminado = true;
+    this.ultimo = ahora;
+  }
+
+  actualizar(ahora, dt) {
+    const b = this.base; if (!b) return;
+    const h = Math.min(0.5, (ahora - b.t) / 1000 + ADELANTO);
+    const p = this.predecir(b, h, this._p || (this._p = {}));
+    const decae = Math.exp(-dt / 0.15);
+    this.offX *= decae; this.offY *= decae; this.offPsi *= decae;
+    this.x = p.x + this.offX; this.y = p.y + this.offY; this.psi = p.psi + this.offPsi;
+    this.v = b.v; this.delta = b.d;
+    this.ay = b.v * b.r;
+    this.giroRuedas += this.v * dt / 0.14;
+    this.rpm = Math.max(1700, Math.abs(this.v) / (60 / 3.6) * 3600);
+  }
+}
