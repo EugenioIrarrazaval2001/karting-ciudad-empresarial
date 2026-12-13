@@ -3,9 +3,10 @@
 // En Three.js: X = x, Y = altura, Z = -y.
 
 export class Pista {
-  static async cargar(base = 'assets/') {
-    const datos = await (await fetch(base + 'pista_juego.json')).json();
-    const blob = await (await fetch(base + datos.sdf.archivo)).blob();
+  static async cargar(base = 'assets/', version = '') {
+    const v = version ? '?v=' + version : '';
+    const datos = await (await fetch(base + 'pista_juego.json' + v)).json();
+    const blob = await (await fetch(base + datos.sdf.archivo + v)).blob();
     const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const cv = document.createElement('canvas');
     cv.width = bmp.width; cv.height = bmp.height;
@@ -14,7 +15,9 @@ export class Pista {
     const px = cx.getImageData(0, 0, bmp.width, bmp.height).data;
     const sdf = new Float32Array(bmp.width * bmp.height);
     for (let i = 0; i < sdf.length; i++) sdf[i] = (px[i * 4] - 128) / 10;
-    return new Pista(datos, sdf, base);
+    const p = new Pista(datos, sdf, base);
+    p.sufijoVersion = v;
+    return p;
   }
 
   constructor(d, sdf, base) {

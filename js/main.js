@@ -55,11 +55,32 @@ let camIniciada = false;
 // ============================================================================
 //  CARGA
 // ============================================================================
+// ¿Hay una versión publicada más nueva que la que está corriendo? (pestaña abierta desde antes,
+// o archivos viejos guardados por el navegador). Si la hay, recarga UNA vez con ?v=nueva para
+// traer todos los archivos nuevos juntos. Devuelve true si está recargando.
+async function revisarVersion() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return false;
+    const { version } = await r.json();
+    if (!version || version === CONFIG.VERSION) return false;
+    const clave = 'kh_recarga_' + version;
+    if (sessionStorage.getItem(clave)) return false;      // ya se intentó: no entrar en un ciclo
+    sessionStorage.setItem(clave, '1');
+    const u = new URL(location.href); u.searchParams.set('v', version);
+    const sub = document.querySelector('#p-cargando .sub');
+    if (sub) sub.textContent = 'Hay una versión nueva del juego. Actualizando…';
+    location.replace(u.toString());
+    return true;
+  } catch { return false; }
+}
+
 async function iniciar() {
   const barra = $('barra-carga');
   try {
     barra.style.width = '20%';
-    pista = await Pista.cargar('assets/');
+    if (await revisarVersion()) return;            // había una versión más nueva: se está recargando
+    pista = await Pista.cargar('assets/', CONFIG.VERSION);
     barra.style.width = '60%';
     escena = new Escena($('lienzo'), pista);
     barra.style.width = '90%';
@@ -75,7 +96,7 @@ async function iniciar() {
     J.estado = 'menu';
     // para depurar / probar desde la consola: KH.simular(segundos, fnEntrada)
     window.KH = {
-      J, pista, escena, controles, sonido,
+      J, pista, escena, controles, sonido, red,
       simular(seg, fnEntrada = null) {
         const pasos = Math.round(seg / H);
         for (let i = 0; i < pasos; i++) {
@@ -691,8 +712,9 @@ function configurarUI() {
     bots: leerEntero('in-bots', 0, MAX_KARTS - 1, 'kh_bots'), dificultad: +$('in-dificultad').value,
     vueltas: leerVueltas('in-vueltas'),
   });
-  $('b-multi').onclick = () => {
+  $('b-multi').onclick = async () => {
     if (!exigirNombre()) return;
+    if (await revisarVersion()) { mostrar('p-cargando'); return; }
     $('multi-sin-config').classList.toggle('oculto', multijugadorDisponible());
     $('multi-entrar').classList.toggle('oculto', !multijugadorDisponible() || !!red.codigo);
     $('multi-sala').classList.toggle('oculto', !red.codigo);
@@ -837,7 +859,9 @@ function configurarRed() {
     const ul = $('sala-lista'); ul.innerHTML = '';
     lista.forEach((j, i) => {
       const li = document.createElement('li');
-      li.textContent = '• ' + j.nombre + (i === 0 ? '  (anfitrión)' : '') + (j.id === red.miId ? '  ← tú' : '') + (j.enCarrera ? '  · en carrera' : '');
+      li.textContent = '• ' + j.nombre + (i === 0 ? '  (anfitrión)' : '') + (j.id === red.miId ? '  ← tú' : '') + (j.enCarrera ? '  · en carrera' : '')
+        + (j.version !== CONFIG.VERSION ? `  ⚠ otra versión (${j.version || 'antigua'}): debe recargar con Ctrl+F5` : '');
+      if (j.version !== CONFIG.VERSION) li.style.color = '#ffb347';
       ul.appendChild(li);
     });
     const anf = red.esAnfitrion;
@@ -904,7 +928,7 @@ async function entrarSala(codigo) {
   $('multi-sala').classList.remove('oculto');
   $('sala-codigo').textContent = codigo;
   try {
-    await red.entrar(codigo, { nombre: miNombre() });
+    await red.entrar(codigo, { nombre: miNombre(), version: CONFIG.VERSION });
   } catch (e) {
     $('sala-estado').textContent = 'No se pudo conectar: ' + e.message;
     $('multi-entrar').classList.remove('oculto');

@@ -134,7 +134,7 @@ export class Escena {
     this.scene.add(ext);
 
     // foto satelital como textura (0,113 m/px) + grano fino de asfalto
-    const tex = new THREE.TextureLoader().load(this.pista.base + d.archivo);
+    const tex = new THREE.TextureLoader().load(this.pista.base + d.archivo + (this.pista.sufijoVersion || ''));
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     const detalle = texturaCanvas(256, 256, (c, w, h) => ruido(c, w, h, 128, 70, 2), { repetir: true, srgb: false });

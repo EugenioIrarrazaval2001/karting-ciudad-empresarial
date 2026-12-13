@@ -51,7 +51,8 @@ export class Bot {
     this.pista = pista;
     this.id = 'bot' + idx;
     this.nombre = `Bot ${idx + 1}`;
-    this.hab = habilidad * (0.97 + Math.random() * 0.06);
+    // cada bot varía al azar ±6 % alrededor de la dificultad elegida (antes ±3 %: el doble de dispersión)
+    this.hab = habilidad * (0.94 + Math.random() * 0.12);
     const P = pista, n = P.n;
     // carril propio: desplazamiento lateral suave, limitado por el ancho y el radio local
     const base = [-0.9, 0.9, -0.3, 0.4, -1.2, 1.2, 0][idx % 7];
