@@ -231,22 +231,47 @@ function iniciarMulti(payload) {
   prepararCarrera();
 }
 
+// Antes del semáforo se elige la cámara. En un jugador la carrera espera a que elijas.
+// En multijugador todos deben partir juntos: la elección dura máximo TIEMPO_ELECCION_MULTI
+// segundos para todos (si no eliges, queda la última que usaste) y luego parte el semáforo.
+const TIEMPO_ELECCION_MULTI = 6;
+
 function prepararCarrera() {
   J.tCarrera = 0; J.tCuenta = 0; J.lucesEncendidas = 0;
   J.finCuenta = J.modo === 'multi' ? 4.6 : 4.0 + 0.3 + Math.random() * 0.9;
-  J.estado = 'cuenta'; J.pausa = false; J.menuAbierto = false;
+  J.estado = 'eleccion'; J.pausa = false; J.menuAbierto = false;
+  J.eleccionT = J.modo === 'multi' ? TIEMPO_ELECCION_MULTI : Infinity;
   J.resultadoGuardado = null;
   J.contrarioT = 0;
   J.cls = null;
   reiniciarCal();
   camIniciada = false;
   controles.limpiar();
-  mostrar(null);
   hud.mostrar(true);
   hud.contrario(false);
   document.querySelectorAll('#semaforo .luz').forEach(l => l.className = 'luz');
-  $('semaforo').classList.remove('oculto');
+  $('semaforo').classList.add('oculto');
+  document.querySelectorAll('#p-camara [data-cam]').forEach(b => b.classList.toggle('primario', b.dataset.cam === J.camara));
+  $('camara-cuenta').textContent = '';
+  mostrar('p-camara');
   sonido.musica('carrera');
+}
+
+function elegirCamara(modo) {
+  if (J.estado !== 'eleccion') return;
+  J.camara = modo; localStorage.setItem('kh_camara', modo); camIniciada = false;
+  if (J.modo === 'multi') {
+    // se cierra la pantalla, pero el semáforo parte a la misma hora para todos
+    mostrar(null);
+  } else {
+    iniciarCuenta();
+  }
+}
+
+function iniciarCuenta() {
+  J.estado = 'cuenta'; J.tCuenta = 0; J.lucesEncendidas = 0;
+  mostrar(null);
+  $('semaforo').classList.remove('oculto');
 }
 
 function arrancar() {
@@ -305,6 +330,10 @@ function bucle(t) {
 }
 
 function pasoFisico(h) {
+  if (J.estado === 'eleccion') {           // solo en multijugador corre este plazo (en un jugador es infinito)
+    J.eleccionT -= h;
+    if (J.eleccionT <= 0) iniciarCuenta();
+  }
   const corriendo = J.estado === 'carrera' || J.estado === 'resultados';
   if (J.estado === 'cuenta') {
     J.tCuenta += h;
@@ -460,6 +489,12 @@ function visual(dt, alfa = 1) {
   const kmh = Math.abs(fis.u) * 3.6;
   hud.dibujarVelocimetro(kmh, J.entrada.acel, J.entrada.freno, fis.rpm);
   hud.contrario(J.contrarioT > 0.8 && enCurso);
+  // multijugador: cuenta regresiva común hasta que parte el semáforo
+  if (J.estado === 'eleccion' && J.modo === 'multi') {
+    const s = Math.max(1, Math.ceil(J.eleccionT));
+    $('camara-cuenta').textContent = `El semáforo parte en ${s} s`;
+    if (!$('p-camara').classList.contains('activa')) hud.mensaje(`El semáforo parte en ${s}…`, 0.3, '#ffcf33');
+  }
   // minimapa (30 veces por segundo basta)
   J.mapaT = (J.mapaT || 0) + dt;
   if (J.mapaT >= 1 / 30) {
@@ -641,12 +676,17 @@ function configurarUI() {
     else { red.marcarEnCarrera(false); volverAlMenu(); $('b-multi').click(); }
   };
   $('b-res-records').onclick = () => mostrarRecords();
+  document.querySelectorAll('#p-camara [data-cam]').forEach(b => b.onclick = () => elegirCamara(b.dataset.cam));
   $('b-res-menu').onclick = async () => { if (J.modo === 'multi') await red.salir(); volverAlMenu(); };
 
 
   // teclas de una vez
   controles.alPresionar = {
     KeyC: () => { J.camara = J.camara === 'piloto' ? 'atras' : 'piloto'; localStorage.setItem('kh_camara', J.camara); camIniciada = false; },
+    // elección de cámara antes del semáforo: 1 = primera persona, 2 = tercera persona, Enter = la marcada
+    Digit1: () => elegirCamara('piloto'), Numpad1: () => elegirCamara('piloto'),
+    Digit2: () => elegirCamara('atras'), Numpad2: () => elegirCamara('atras'),
+    Enter: () => elegirCamara(J.camara), NumpadEnter: () => elegirCamara(J.camara),
     KeyM: () => { const on = sonido.alternarMusica(); if (J.modo !== 'demo') hud.mensaje(on ? 'Música ON' : 'Música OFF', 1); },
     KeyR: () => reubicar(),
     Escape: () => {

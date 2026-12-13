@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.claude/
+.vscode/
+Thumbs.db
+.DS_Store
+# fotos de Google Earth completas: solo para trabajo local, el juego no las necesita
+referencias/

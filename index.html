@@ -100,6 +100,16 @@
       <div class="botones"><button id="b-salir-sala" class="b-volver">Volver</button></div>
     </section>
 
+    <section id="p-camara" class="pantalla">
+      <h2>¿Cómo quieres ver la carrera?</h2>
+      <div class="opciones-camara">
+        <button data-cam="piloto">PRIMERA PERSONA<small>desde el asiento · tecla 1</small></button>
+        <button data-cam="atras">TERCERA PERSONA<small>detrás del kart · tecla 2</small></button>
+      </div>
+      <p class="sub">Puedes cambiarla en cualquier momento de la carrera con la tecla <kbd>C</kbd></p>
+      <p class="sub" id="camara-cuenta"></p>
+    </section>
+
     <section id="p-records" class="pantalla">
       <h2>Récords de vuelta rápida</h2>
       <div class="tabla-wrap"><table id="tabla-records"></table></div>
@@ -136,6 +146,6 @@
     </section>
   </div>
 
-  <script type="module" src="js/main.js?v=1.6.1"></script>
+  <script type="module" src="js/main.js?v=1.7.0"></script>
 </body>
 </html>
