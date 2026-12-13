@@ -307,6 +307,7 @@ function prepararCarrera() {
   reiniciarCal();
   camIniciada = false;
   controles.limpiar();
+  document.activeElement?.blur?.();     // que ningún campo o botón del menú se quede con el teclado
   hud.mostrar(true);
   hud.contrario(false);
   document.querySelectorAll('#semaforo .luz').forEach(l => l.className = 'luz');
@@ -336,6 +337,7 @@ function iniciarCuenta() {
 
 function arrancar() {
   J.estado = 'carrera';
+  J.tArranque = performance.now();
   document.querySelectorAll('#semaforo .luz').forEach(l => l.className = 'luz verde');
   setTimeout(() => $('semaforo').classList.add('oculto'), 900);
   sonido.pitido(true);
@@ -507,6 +509,15 @@ function visual(dt, alfa = 1) {
   // remotos (predicción + corrección suave)
   if (J.modo === 'multi') {
     if (!J.pausa) for (const p of J.part) if (p.tipo === 'remoto') p.obj.actualizar(ahora, dt);
+    // Un kart del que no llegan datos hace más de 4 s (se le cortó internet, cerró la pestaña, o el
+    // anfitrión dejó la carrera y sus bots quedaron sin dueño) se saca de la pista: no debe quedar
+    // como un obstáculo fantasma detenido. Si vuelven a llegar sus datos, reaparece solo.
+    if (J.estado === 'carrera' || J.estado === 'resultados') {
+      for (const p of J.part) {
+        if (p.tipo !== 'remoto' || p.abandono || terminado(p)) continue;
+        if (ahora - (p.obj.ultimo || J.tArranque || ahora) > 4000) p.abandono = true;
+      }
+    }
   }
   // modelos
   for (const p of J.part) {
@@ -720,11 +731,19 @@ function configurarUI() {
     $('multi-sala').classList.toggle('oculto', !red.codigo);
     mostrar('p-multi');
   };
-  $('b-crear-sala').onclick = () => entrarSala(codigoSala());
+  $('b-crear-sala').onclick = () => entrarSala(codigoSala(), true);
   $('b-unirse').onclick = () => { const c = $('in-codigo').value.trim().toUpperCase(); if (c.length === 4) entrarSala(c); };
   $('in-codigo').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('b-unirse').click(); });
   $('b-iniciar-multi').onclick = () => {
     if (!red.esAnfitrion) return;
+    // todos deben tener la misma versión: con versiones mezcladas, unos ven cosas que otros no
+    // (por ejemplo, un jugador con una versión anterior a los bots no ve los bots)
+    const otraVersion = red.lista.filter(j => !j.enCarrera && j.version !== CONFIG.VERSION);
+    if (otraVersion.length) {
+      $('sala-estado').textContent = `No se puede iniciar: ${otraVersion.map(j => j.nombre).join(', ')} tiene otra versión del juego. Debe recargar la página con Ctrl+F5 y volver a entrar.`;
+      $('sala-estado').style.color = '#ffb347';
+      return;
+    }
     const maxBots = Math.max(0, MAX_KARTS - Math.min(red.lista.length, CONFIG.MAX_JUGADORES));
     red.iniciar(COLORES, leerVueltas('in-vueltas-m'), { n: leerEntero('in-bots-m', 0, maxBots, 'kh_bots_m'), hab: +$('in-dificultad-m').value }, MAX_KARTS);
   };
@@ -872,7 +891,11 @@ function configurarRed() {
     $('in-bots-m').max = maxBots;
     if (+$('in-bots-m').value > maxBots) $('in-bots-m').value = maxBots;
     const enCarrera = lista.some(j => j.enCarrera && j.id !== red.miId);
-    $('sala-estado').textContent = anf
+    const otraVersion = lista.filter(j => !j.enCarrera && j.version !== CONFIG.VERSION);
+    $('sala-estado').style.color = otraVersion.length ? '#ffb347' : '';
+    $('sala-estado').textContent = otraVersion.length
+      ? `${otraVersion.map(j => j.nombre).join(', ')} tiene otra versión del juego: debe recargar la página con Ctrl+F5 y volver a entrar. No se puede iniciar hasta entonces.`
+      : anf
       ? (enCarrera ? 'Hay jugadores terminando una carrera…' : `${lista.length} jugador(es). Cuando estén todos, presiona INICIAR.`)
       : `Esperando a que ${lista[0]?.nombre ?? 'el anfitrión'} inicie la carrera…`;
   };
@@ -922,13 +945,13 @@ function configurarRed() {
   };
 }
 
-async function entrarSala(codigo) {
+async function entrarSala(codigo, creador = false) {
   $('sala-estado').textContent = 'Conectando…';
   $('multi-entrar').classList.add('oculto');
   $('multi-sala').classList.remove('oculto');
   $('sala-codigo').textContent = codigo;
   try {
-    await red.entrar(codigo, { nombre: miNombre(), version: CONFIG.VERSION });
+    await red.entrar(codigo, { nombre: miNombre(), version: CONFIG.VERSION, creador });
   } catch (e) {
     $('sala-estado').textContent = 'No se pudo conectar: ' + e.message;
     $('multi-entrar').classList.remove('oculto');
@@ -949,6 +972,7 @@ function mostrarResultados() {
   if (G) {
     if (G.res.mejor_vuelta_ms < G.previos.vuelta) badge = '¡Nuevo récord personal de vuelta rápida!';
     $('res-guardado').textContent = G.guardado.online ? 'Resultado guardado en los récords de la oficina.'
+      : G.guardado.prueba ? 'Modo de prueba: este resultado no se guarda.'
       : (G.guardado.error ? 'No se pudo guardar online (' + G.guardado.error + '); quedó guardado en este navegador.' : 'Resultado guardado en este navegador (Supabase no configurado).');
   }
   $('res-badge').textContent = badge;

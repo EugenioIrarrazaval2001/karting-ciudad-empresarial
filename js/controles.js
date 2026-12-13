@@ -11,7 +11,10 @@ export class Controles {
     this.acel = 0; this.freno = 0;
     this.alPresionar = {};     // code -> función (teclas de una vez: C, L, R, M, Escape)
     window.addEventListener('keydown', (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+      // mientras se escribe en un campo VISIBLE no se maneja; un campo oculto que quedó con el foco
+      // (por ejemplo el del código de sala) no debe bloquear las teclas durante la carrera
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT') && t.offsetParent !== null) return;
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
       if (!e.repeat && this.alPresionar[e.code]) this.alPresionar[e.code]();
       this.teclas.add(e.code);

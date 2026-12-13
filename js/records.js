@@ -21,6 +21,10 @@ export async function guardarResultado(r) {
     participantes: r.participantes,
     version: CONFIG.VERSION,
   };
+  // modo de prueba (?prueba en la dirección, o multijugador de prueba entre pestañas): no se
+  // guarda nada, ni local ni online, para no ensuciar los récords reales con carreras de prueba
+  const q = new URLSearchParams(location.search);
+  if (q.has('prueba') || q.get('red') === 'local') return { online: false, prueba: true };
   const local = leerLocal();
   local.push({ ...fila, creado_en: new Date().toISOString() });
   try { localStorage.setItem(LOCAL, JSON.stringify(local.slice(-500))); } catch { /* */ }

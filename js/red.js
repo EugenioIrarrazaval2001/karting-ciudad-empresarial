@@ -74,7 +74,9 @@ export class Red {
     if (!this.canal) return;
     const st = this.canal.presenceState();
     this.lista = Object.entries(st).map(([id, metas]) => ({ id, ...metas[metas.length - 1] }))   // la más reciente
-      .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+      // anfitrión = quien creó la sala. (Antes se decidía solo por la hora de entrada, que depende
+      // del reloj de cada PC: con un reloj adelantado, el creador podía no quedar como anfitrión.)
+      .sort((a, b) => (b.creador ? 1 : 0) - (a.creador ? 1 : 0) || a.t - b.t || (a.id < b.id ? -1 : 1));
     this.alCambiarSala(this.lista);
   }
 
