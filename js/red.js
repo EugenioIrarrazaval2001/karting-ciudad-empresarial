@@ -416,8 +416,10 @@ export class KartRemoto {
       this.v = a.v + (b.v - a.v) * u; this.delta = b.d;
     }
     if (dt > 0) {
-      this.ax = (this.v - vPrev) / dt;
-      this.ay = this.v * angDif(this.psi, psiPrev) / dt;
+      // suavizadas: solo mueven la inclinación de la carrocería, y calculadas cuadro a cuadro temblaban
+      const k = Math.min(1, dt * 8);
+      this.ax += ((this.v - vPrev) / dt - this.ax) * k;
+      this.ay += (this.v * angDif(this.psi, psiPrev) / dt - this.ay) * k;
     }
     this.giroRuedas += this.v * dt / 0.14;
     this.rpm = Math.max(1700, Math.abs(this.v) / (60 / 3.6) * 3600);

@@ -131,6 +131,7 @@ export class Bot {
 
     this.v = 0; this.s = 0; this.lat = 0; this.delta = 0; this.giroRuedas = 0; this.rpm = 1800;
     this.ay = 0; this.ax = 0; this.x = 0; this.y = 0; this.psi = 0; this.rumbo = 0; this.idx = 0;
+    this.latAnt = 0; this.latVel = 0;
     this.desvio = 0; this.desvioObj = 0;        // separación de su trazada (para adelantar)
     this.pasoLado = 0; this.pasoT = 0;          // lado por el que está adelantando y cuánto le queda
     this.empujeLat = 0;                         // desplazamiento por golpes
@@ -174,18 +175,25 @@ export class Bot {
     let tx = P.tx[i] + (P.tx[j] - P.tx[i]) * a, ty = P.ty[i] + (P.ty[j] - P.ty[i]) * a;
     const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
     const x = cx - ty * this.lat, y = cy + tx * this.lat;
-    // rumbo = dirección real del movimiento (tangente + deriva lateral)
-    if (dt > 0 && this.v > 0.4) {
-      const dx = x - this.x, dy = y - this.y;
-      if (dx * dx + dy * dy > 1e-10) {
-        let obj = Math.atan2(dy, dx), d = obj - this.rumbo;
+    // rumbo = dirección del movimiento: la tangente de la pista más la deriva lateral.
+    // Se calcula con la tangente (que cambia en forma continua) y NO midiendo el desplazamiento
+    // entre un paso y el siguiente: la pista está guardada como tramos rectos cortos, y medido así
+    // el rumbo daba un saltito en cada unión de tramos (el kart se veía temblar).
+    if (dt > 0) {
+      const vl = (this.lat - this.latAnt) / dt;
+      this.latVel += (vl - this.latVel) * Math.min(1, dt * 10);
+      if (this.v > 0.4) {
+        let d = Math.atan2(ty, tx) + Math.atan2(this.latVel, Math.max(this.v, 2)) - this.rumbo;
         while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
         this.rumbo += d * Math.min(1, dt * 18);
       }
-    } else if (dt === 0) this.rumbo = Math.atan2(ty, tx);
+    } else { this.rumbo = Math.atan2(ty, tx); this.latVel = 0; }
+    this.latAnt = this.lat;
     this.x = x; this.y = y; this.idx = i;
     this.psi = this.rumbo + (this.err?.giro || 0);
-    this.delta = Math.atan(1.05 * this.k[i]);
+    // giro de las ruedas delanteras: suavizado (la curvatura también viene por tramos)
+    const dObj = Math.atan(1.05 * (this.k[i] + (this.k[j] - this.k[i]) * a));
+    this.delta = dt > 0 ? this.delta + (dObj - this.delta) * Math.min(1, dt * 14) : dObj;
   }
 
   // El jugador lo chocó desde (fx, fy): lo desplaza hacia el otro lado, pierde velocidad
@@ -341,8 +349,10 @@ export class Bot {
     const v0 = this.v;
     if (this.v < objetivo) this.v = Math.min(objetivo, this.v + acelMotor(this.v, this.hab, this.k[i]) * dt);
     else this.v = Math.max(objetivo, this.v - (this.err?.tipo === 'trompo' ? 1.0 : 0.65) * G * dt);
-    this.ax = (this.v - v0) / dt;
-    this.ay = this.v * this.v * this.k[i];
+    // aceleraciones para la animación (inclinación de la carrocería): suavizadas, porque la
+    // velocidad objetivo cambia a saltos y sin esto la carrocería cabeceaba en cada cuadro
+    this.ax += ((this.v - v0) / dt - this.ax) * Math.min(1, dt * 7);
+    this.ay += (this.v * this.v * this.k[i] - this.ay) * Math.min(1, dt * 9);
     // por dentro de la curva el camino es más corto: avanza más por la línea central
     this.s += this.v * dt / clamp(1 - this.lat * P.k[i], 0.6, 1.6);
     this.actualizarPose(dt);
