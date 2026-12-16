@@ -62,6 +62,86 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d12; col
   #semaforo { transform: translateX(-50%) scale(.8); }
 }
 
+/* ---------------- CELULAR ---------------- */
+/* Todo esto solo aplica con body.tactil (pantalla táctil, ver js/tactil.js). En PC no cambia nada. */
+#tactil, #gira, body:not(.tactil) .solo-tactil { display: none; }
+body.tactil .solo-pc { display: none; }
+body.tactil span.solo-tactil { display: inline; }
+body.tactil label.solo-tactil, body.tactil div.solo-tactil { display: flex; }
+body.tactil div.sub.solo-tactil { display: block; max-width: 420px; }
+body.tactil div.sub.solo-tactil:empty { display: none; }
+body.tactil { -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation; overscroll-behavior: none; }
+body.tactil #lienzo { touch-action: none; }
+body.tactil #tactil { display: block; position: absolute; inset: 0; pointer-events: none;
+  --pedal: min(27vh, 112px); --izq: max(16px, env(safe-area-inset-left)); --der: max(16px, env(safe-area-inset-right));
+  --abajo: max(14px, env(safe-area-inset-bottom)); }
+#tactil > *, #t-arriba > * { pointer-events: auto; touch-action: none; }
+#t-arriba { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none !important; }
+.t-chico { padding: 9px 12px; border-radius: 9px; background: rgba(8, 10, 16, .6); border: 1px solid rgba(255,255,255,.3);
+  font-size: 12px; font-weight: 800; letter-spacing: .5px; color: #fff; white-space: nowrap; }
+.t-pedal { position: absolute; bottom: var(--abajo); width: var(--pedal); height: var(--pedal); border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 15px; letter-spacing: 1px;
+  background: rgba(8, 10, 16, .45); border: 3px solid rgba(255,255,255,.55); color: #fff; }
+.t-chico.on, .t-pedal.on { background: rgba(255,255,255,.35); }
+#t-acel { right: var(--der); border-color: #3ee07a; }
+#t-acel.on { background: rgba(62, 224, 122, .5); }
+#t-freno { left: var(--izq); border-color: #ff5a5a; }
+#t-freno.on { background: rgba(255, 90, 90, .5); }
+.t-flecha { display: none; font-size: 30px; }
+/* sin inclinación: flechas a la izquierda, freno y acelerador a la derecha */
+body.t-flechas .t-flecha { display: flex; }
+body.t-flechas #t-izq { left: var(--izq); }
+body.t-flechas #t-der { left: calc(var(--izq) + var(--pedal) + 12px); }
+body.t-flechas #t-freno { left: auto; right: calc(var(--der) + var(--pedal) + 12px); }
+/* el velocímetro deja libre la esquina del acelerador */
+body.tactil #velocimetro { right: calc(max(16px, env(safe-area-inset-right)) + min(27vh, 112px) + 10px); bottom: 6px;
+  transform: scale(.5); transform-origin: bottom right; }
+body.tactil.t-flechas #velocimetro { right: calc(max(16px, env(safe-area-inset-right)) + 2 * min(27vh, 112px) + 22px); }
+body.tactil #h-ayuda { left: 0; right: 0; bottom: 1px; text-align: center; font-size: 9px; }
+body.tactil #col-izq { left: max(16px, env(safe-area-inset-left)); }
+body.tactil #minimapa { right: max(16px, env(safe-area-inset-right)); }
+@media (max-height: 520px) {
+  body.tactil #col-izq { top: 6px; transform: scale(.52); transform-origin: top left; }
+  body.tactil #panel-tiempos > :nth-child(4), body.tactil #panel-tiempos > :nth-child(5) { display: none; }
+  body.tactil #minimapa { top: 6px; transform: scale(.5); transform-origin: top right; }
+  body.tactil #h-mensaje { font-size: 22px; top: 27%; }
+  body.tactil #h-contrario { font-size: 22px; top: 44%; }
+  body.tactil #semaforo { top: 52px; transform: translateX(-50%) scale(.5); transform-origin: top center; }
+}
+/* aviso de girar el teléfono: tapa todo mientras esté vertical */
+@media (orientation: portrait) {
+  body.tactil #gira { display: flex; position: fixed; inset: 0; z-index: 100; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; padding: 30px; text-align: center; background: #0b0d12; font-size: 22px; }
+  body.tactil #gira span { font-size: 15px; color: #a8b0c2; max-width: 300px; }
+  .gira-icono { font-size: 70px; transform: rotate(90deg); }
+}
+/* menús en una pantalla baja (celular acostado): más compactos y con desplazamiento */
+@media (max-height: 520px) {
+  body.tactil .pantalla { justify-content: flex-start; gap: 9px;
+    padding: 10px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left)); }
+  body.tactil .pantalla > :first-child { margin-top: auto; }
+  body.tactil .pantalla > :last-child { margin-bottom: auto; }
+  body.tactil h1 { font-size: 26px; letter-spacing: 2px; }
+  body.tactil h2 { font-size: 22px; }
+  body.tactil .tarjeta { padding: 9px 14px; gap: 7px; min-width: min(380px, 92vw); }
+  body.tactil label { font-size: 14px; }
+  body.tactil input, body.tactil select { padding: 5px 8px; }
+  body.tactil .botones { flex-direction: row; flex-wrap: wrap; justify-content: center; min-width: 0; }
+  body.tactil button { font-size: 14px; padding: 9px 16px; }
+  body.tactil button.chico { font-size: 12px; padding: 6px 11px; }
+  body.tactil .tabla-wrap { min-width: min(640px, 94vw); max-height: 58vh; }
+  body.tactil th, body.tactil td { padding: 5px 10px; font-size: 13px; }
+  body.tactil .opciones-camara button { min-width: 0; padding: 14px 18px; font-size: 16px; }
+  body.tactil #foto-video { width: 120px; height: 120px; }
+  body.tactil .foto-vista { width: 34px; height: 34px; font-size: 8px; }
+  body.tactil .columnas { flex-wrap: nowrap; align-items: flex-start; }
+  body.tactil .columnas .tarjeta { min-width: 0; }
+  body.tactil #res-badge { font-size: 16px; min-height: 0; }
+  body.tactil .codigo { font-size: 22px; }
+  body.tactil #sala-lista li { font-size: 14px; }
+}
+
 /* ---------------- PANTALLAS ---------------- */
 #pantallas { position: fixed; inset: 0; pointer-events: none; }
 .pantalla { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center;

@@ -15,6 +15,7 @@ import { guardarResultado, obtenerRecords, mejoresPersonales, revisarAdmin, ocul
 import { Red, KartRemoto, codigoSala, hzEnvio, HZ_DIRECTO } from './red.js';
 import { multijugadorDisponible, redLocal } from './supa.js';
 import { Diferencias, Torre, ventana, miFoto, guardarFoto, capturarFoto, fotoSegura } from './torre.js';
+import { Tactil, esTactil } from './tactil.js';
 
 const difs = new Diferencias();
 const torre = new Torre(document.getElementById('torre'));
@@ -228,7 +229,8 @@ function clasificacion() {
 // Filas de la torre de tiempos: los karts más cercanos a ti en la clasificación y cuánto tiempo
 // te sacan (−, en rojo) o les sacas (+, en verde).
 function filasTorre(yo) {
-  const cls = J.cls, [a, b] = ventana(cls.length, J.pos), out = [];
+  // en un celular acostado no caben 8 filas: se muestran 5 (tú y los 2 de cada lado)
+  const cls = J.cls, [a, b] = ventana(cls.length, J.pos, esTactil && innerHeight < 520 ? 5 : 0), out = [];
   const corriendo = J.estado === 'carrera' || J.estado === 'resultados';
   const miProg = progreso(yo), t = J.tCarrera, L = pista.L, yoFin = yo.cron.terminado;
   for (let i = a; i < b; i++) {
@@ -830,6 +832,37 @@ function configurarFoto() {
   pintar();
 }
 
+// Celular: botones en pantalla y dirección inclinando el teléfono. En PC no hace nada.
+let tactil = null;
+function configurarTactil() {
+  if (!esTactil) return;
+  tactil = new Tactil(controles);
+  const pintar = () => {
+    const inclina = tactil.usaInclinacion();
+    document.querySelectorAll('.b-t-modo').forEach(b => { b.textContent = inclina ? 'INCLINAR EL TELÉFONO' : 'FLECHAS EN PANTALLA'; });
+    document.querySelectorAll('.t-aviso').forEach(d => { d.textContent = tactil.aviso; });
+    document.querySelectorAll('.t-solo-inclinar').forEach(d => d.classList.toggle('oculto', !inclina));
+    $('b-t-invertir').textContent = tactil.invertir ? 'GIRO INVERTIDO: SÍ' : 'INVERTIR GIRO';
+  };
+  tactil.alCambiar = pintar;
+  document.querySelectorAll('.b-t-modo').forEach(b => b.addEventListener('click', (e) => { e.preventDefault(); tactil.cambiarModo(); }));
+  $('in-t-sens').value = tactil.sens;
+  $('in-t-sens').addEventListener('input', (e) => tactil.fijarSens(e.target.value));
+  $('b-t-calibrar').onclick = () => {
+    tactil.calibrar();
+    $('b-t-calibrar').textContent = '¡CENTRO FIJADO!';
+    setTimeout(() => { $('b-t-calibrar').textContent = 'CALIBRAR CENTRO'; }, 1200);
+  };
+  $('b-t-invertir').onclick = () => tactil.cambiarInvertir();
+  // el iPhone solo deja pedir el permiso de movimiento desde un toque: se pide al entrar a jugar
+  for (const id of ['b-solo', 'b-multi']) $(id).addEventListener('click', () => tactil.pedirPermiso());
+  // un jugador: si el teléfono queda vertical en plena carrera, se pausa
+  matchMedia('(orientation: portrait)').addEventListener?.('change', (e) => {
+    if (e.matches && J.modo === 'solo' && (J.estado === 'carrera' || J.estado === 'cuenta') && !J.pausa) abrirPausa();
+  });
+  pintar();
+}
+
 function configurarUI() {
   const nom = $('in-nombre');
   nom.value = localStorage.getItem('kh_nombre') || '';
@@ -847,6 +880,8 @@ function configurarUI() {
   const activarAudio = () => { sonido.iniciar(); };
   window.addEventListener('pointerdown', activarAudio);
   window.addEventListener('keydown', activarAudio);
+  if (esTactil) { window.addEventListener('touchend', activarAudio); window.addEventListener('click', activarAudio); }
+  configurarTactil();
 
   $('b-solo').onclick = () => { if (exigirNombre()) mostrar('p-solo'); };
   $('b-solo-ir').onclick = () => iniciarSolo({

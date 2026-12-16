@@ -104,8 +104,12 @@ export class Torre {
 }
 
 // de la clasificación completa, las filas a mostrar: todas si son 8 o menos; si no, 7 alrededor tuyo
-export function ventana(n, miPos) {
-  if (n <= 8) return [0, n];
-  const ini = Math.max(0, Math.min(n - FILAS, miPos - 1 - 3));
-  return [ini, ini + FILAS];
+// (en pantallas chicas de celular se pide un máximo menor con `max`)
+export function ventana(n, miPos, max = 0) {
+  if (!max) {
+    if (n <= 8) return [0, n];
+    max = FILAS;
+  } else if (n <= max) return [0, n];
+  const ini = Math.max(0, Math.min(n - max, miPos - 1 - Math.floor((max - 1) / 2)));
+  return [ini, ini + max];
 }

@@ -2,7 +2,9 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <title>Karting Ciudad Empresarial</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏁</text></svg>">
   <link rel="stylesheet" href="css/estilo.css">
@@ -10,23 +12,24 @@
     { "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-        "./js/audio.js": "./js/audio.js?v=1.13.0",
-        "./js/bots.js": "./js/bots.js?v=1.13.0",
-        "./js/carrera.js": "./js/carrera.js?v=1.13.0",
-        "./js/config.js": "./js/config.js?v=1.13.0",
-        "./js/controles.js": "./js/controles.js?v=1.13.0",
-        "./js/escena.js": "./js/escena.js?v=1.13.0",
-        "./js/fantasma.js": "./js/fantasma.js?v=1.13.0",
-        "./js/fisica.js": "./js/fisica.js?v=1.13.0",
-        "./js/hud.js": "./js/hud.js?v=1.13.0",
-        "./js/kart_modelo.js": "./js/kart_modelo.js?v=1.13.0",
-        "./js/main.js": "./js/main.js?v=1.13.0",
-        "./js/pista.js": "./js/pista.js?v=1.13.0",
-        "./js/records.js": "./js/records.js?v=1.13.0",
-        "./js/red.js": "./js/red.js?v=1.13.0",
-        "./js/red_local.js": "./js/red_local.js?v=1.13.0",
-        "./js/supa.js": "./js/supa.js?v=1.13.0",
-        "./js/torre.js": "./js/torre.js?v=1.13.0"
+        "./js/audio.js": "./js/audio.js?v=1.14.0",
+        "./js/bots.js": "./js/bots.js?v=1.14.0",
+        "./js/carrera.js": "./js/carrera.js?v=1.14.0",
+        "./js/config.js": "./js/config.js?v=1.14.0",
+        "./js/controles.js": "./js/controles.js?v=1.14.0",
+        "./js/escena.js": "./js/escena.js?v=1.14.0",
+        "./js/fantasma.js": "./js/fantasma.js?v=1.14.0",
+        "./js/fisica.js": "./js/fisica.js?v=1.14.0",
+        "./js/hud.js": "./js/hud.js?v=1.14.0",
+        "./js/kart_modelo.js": "./js/kart_modelo.js?v=1.14.0",
+        "./js/main.js": "./js/main.js?v=1.14.0",
+        "./js/pista.js": "./js/pista.js?v=1.14.0",
+        "./js/records.js": "./js/records.js?v=1.14.0",
+        "./js/red.js": "./js/red.js?v=1.14.0",
+        "./js/red_local.js": "./js/red_local.js?v=1.14.0",
+        "./js/supa.js": "./js/supa.js?v=1.14.0",
+        "./js/tactil.js": "./js/tactil.js?v=1.14.0",
+        "./js/torre.js": "./js/torre.js?v=1.14.0"
     } }
   </script>
 </head>
@@ -55,7 +58,24 @@
     <div id="semaforo" class="oculto">
       <div class="luz"></div><div class="luz"></div><div class="luz"></div><div class="luz"></div><div class="luz"></div>
     </div>
-    <div id="h-ayuda">←/→ doblar · A acelerar · Z frenar · C cámara · R reubicar (+2 s) · M música · Esc pausa <span class="credito">· Suelo © Google · Música: MintoDog (CC0)</span></div>
+    <div id="h-ayuda"><span class="solo-pc">←/→ doblar · A acelerar · Z frenar · C cámara · R reubicar (+2 s) · M música · Esc pausa · </span><span class="credito">Suelo © Google · Música: MintoDog (CC0)</span></div>
+    <!-- controles de celular: solo se ven en pantallas táctiles (ver js/tactil.js) -->
+    <div id="tactil">
+      <div id="t-arriba">
+        <div class="t-chico" data-tecla="KeyC">CÁMARA</div>
+        <div class="t-chico" data-tecla="KeyR">A LA PISTA</div>
+        <div class="t-chico" data-tecla="Escape">PAUSA</div>
+      </div>
+      <div id="t-izq" class="t-pedal t-flecha">◀</div>
+      <div id="t-der" class="t-pedal t-flecha">▶</div>
+      <div id="t-freno" class="t-pedal">FRENO</div>
+      <div id="t-acel" class="t-pedal">ACEL</div>
+    </div>
+  </div>
+  <div id="gira">
+    <div class="gira-icono">📱</div>
+    <b>Pon el teléfono en horizontal</b>
+    <span>Si la pantalla no gira, desactiva el bloqueo de rotación del teléfono.</span>
   </div>
 
   <!-- ===================== PANTALLAS ===================== -->
@@ -84,6 +104,8 @@
           </div>
           <div id="foto-aviso" class="sub"></div>
         </div>
+        <label class="solo-tactil">Dirección <button class="chico b-t-modo">INCLINAR EL TELÉFONO</button></label>
+        <div class="sub solo-tactil t-aviso"></div>
       </div>
       <div class="botones">
         <button id="b-solo" class="primario">UN JUGADOR</button>
@@ -143,7 +165,7 @@
         <button data-cam="piloto">PRIMERA PERSONA</button>
         <button data-cam="atras">TERCERA PERSONA</button>
       </div>
-      <p class="sub">Puedes cambiarla en cualquier momento de la carrera con la tecla <kbd>C</kbd></p>
+      <p class="sub">Puedes cambiarla en cualquier momento de la carrera con <span class="solo-pc">la tecla <kbd>C</kbd></span><span class="solo-tactil">el botón <b>CÁMARA</b></span></p>
       <p class="sub" id="camara-cuenta"></p>
     </section>
 
@@ -160,6 +182,13 @@
       <div class="tarjeta">
         <label>Música <input type="range" id="in-musica" min="0" max="100" value="45"></label>
         <label>Efectos <input type="range" id="in-efectos" min="0" max="100" value="80"></label>
+        <label class="solo-tactil">Dirección <button class="chico b-t-modo">INCLINAR EL TELÉFONO</button></label>
+        <label class="solo-tactil t-solo-inclinar">Sensibilidad del giro <input type="range" id="in-t-sens" min="0" max="100" value="50"></label>
+        <div class="linea solo-tactil t-solo-inclinar">
+          <button id="b-t-calibrar" class="chico">CALIBRAR CENTRO</button>
+          <button id="b-t-invertir" class="chico">INVERTIR GIRO</button>
+        </div>
+        <div class="sub solo-tactil t-aviso"></div>
       </div>
       <div class="botones">
         <button id="b-continuar" class="primario">CONTINUAR</button>
@@ -184,6 +213,6 @@
     </section>
   </div>
 
-  <script type="module" src="js/main.js?v=1.13.0"></script>
+  <script type="module" src="js/main.js?v=1.14.0"></script>
 </body>
 </html>
