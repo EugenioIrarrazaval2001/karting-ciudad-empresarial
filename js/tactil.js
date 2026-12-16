@@ -97,17 +97,22 @@ export class Tactil {
     // Sirve igual con el teléfono parado o medio acostado, como un volante.
     const a = (((screen.orientation?.angle ?? window.orientation ?? 0) % 360) + 360) % 360;
     const sb = Math.sin(e.beta * G), sg = Math.sin(e.gamma * G), cb = Math.cos(e.beta * G);
-    let s;                                   // seno de la inclinación, + = lado izquierdo abajo
-    if (a === 90) s = -sb;                   // horizontal, parte de arriba del teléfono a la izquierda
-    else if (a === 270) s = sb;              // horizontal, al otro lado
-    else if (a === 180) s = sg * cb;
-    else s = -sg * cb;                       // vertical
-    const inc = Math.asin(Math.max(-1, Math.min(1, s))) / G;
+    let s, arriba;                           // s: + = lado izquierdo abajo; arriba: cuánto apunta al cielo el borde superior de la pantalla
+    if (a === 90) { s = -sb; arriba = -sg * cb; }        // horizontal, parte de arriba del teléfono a la izquierda
+    else if (a === 270) { s = sb; arriba = sg * cb; }    // horizontal, al otro lado
+    else if (a === 180) { s = sg * cb; arriba = -sb; }
+    else { s = -sg * cb; arriba = sb; }                  // vertical
+    // Ángulo del "volante" medido sobre la pantalla. Antes se medía solo cuánto bajaba un lado,
+    // y con el teléfono echado hacia atrás (como se sostiene normalmente) un giro de 40° de las
+    // manos se leía como ~27°: no se llegaba al tope y algunas curvas no se podían dar.
+    // El piso de 0,5 evita que se vuelva inestable con el teléfono casi acostado.
+    const inc = Math.atan2(s, Math.max(Math.abs(arriba), 0.5)) / G;
     this.inc += (inc - this.inc) * 0.5;      // filtra el temblor de la mano
   }
 
-  // grados de inclinación para llegar a volante a tope: 45° (poco sensible) a 15° (muy sensible)
-  rango() { return 45 - 0.3 * this.sens; }
+  // grados de giro del teléfono para llegar a volante a tope: 41° (poco sensible) a 11° (muy sensible);
+  // por defecto 26°
+  rango() { return 41 - 0.3 * this.sens; }
 
   usaInclinacion() {
     return this.modo === 'inclinar' && this.permiso !== false && this.haySensor !== false;
