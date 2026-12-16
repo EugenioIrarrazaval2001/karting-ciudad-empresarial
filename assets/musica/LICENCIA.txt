@@ -1,0 +1,26 @@
+Música del juego
+================
+
+Autor: MintoDog
+Origen: colección "For Racing Game (MintoDog's music)" en OpenGameArt
+        https://opengameart.org/content/for-racing-game-mintodogs-music
+Licencia: CC0 1.0 (dominio público) — https://creativecommons.org/publicdomain/zero/1.0/
+          Se puede usar, copiar y distribuir libremente; el crédito no es obligatorio, se da por cortesía.
+          (Licencia revisada en la página de cada canción el 16-12-2026.)
+
+Archivos que el juego espera encontrar en esta carpeta (todos .mp3):
+
+  Menú
+    racing_game_menu_bpm165.mp3          https://opengameart.org/content/racing-game-menu
+
+  Carrera (versión normal y versión "climax" para la última vuelta)
+    pure_raceway_bpm160.mp3              https://opengameart.org/content/pure-raceway
+    pure_raceway_climax_bpm175.mp3
+    sunny_city_bpm120.mp3                https://opengameart.org/content/sunny-city
+    sunny_city_climax_bpm135.mp3
+    joyful_jungle_bpm140.mp3             https://opengameart.org/content/joyful-jungle
+    joyful_jungle_climax_bpm155.mp3
+    fever_stadium_bpm165.mp3             https://opengameart.org/content/fever-stadium
+    fever_stadium_climax_bpm180.mp3
+
+Si falta algún archivo, el juego usa la melodía generada por programa (la original).

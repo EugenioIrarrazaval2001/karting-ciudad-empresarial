@@ -49,8 +49,25 @@ class Motor {
   silencio() { this.sal.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1); }
 }
 
+// ---- Música grabada ----
+// Banda sonora para juegos de carreras de MintoDog (opengameart.org), licencia CC0 (dominio
+// público). Archivos en assets/musica/ (ver LICENCIA.txt ahí). Cada tema de carrera tiene una
+// versión "climax", más rápida, que suena en la última vuelta.
+// Si los archivos no están o no cargan, suena la melodía generada por programa (TEMAS, más abajo).
+const RUTA_MUSICA = './assets/musica/';
+const MUSICA_MENU = 'racing_game_menu_bpm165';
+const MUSICA_CARRERA = [
+  ['pure_raceway_bpm160', 'pure_raceway_climax_bpm175'],
+  ['sunny_city_bpm120', 'sunny_city_climax_bpm135'],
+  ['joyful_jungle_bpm140', 'joyful_jungle_climax_bpm155'],
+  ['fever_stadium_bpm165', 'fever_stadium_climax_bpm180'],
+];
+
 export class Sonido {
   constructor() {
+    this.sinArchivos = false;    // true si la música grabada no cargó: se usa la generada
+    this.final = false;          // última vuelta: versión acelerada
+    this.orden = []; this.iPista = 0;
     this.ctx = null;
     this.volMusica = 0.45; this.volEfectos = 0.8;
     this.musicaOn = localStorage.getItem('kh_musica') !== '0';
@@ -59,8 +76,42 @@ export class Sonido {
 
   // Pestaña oculta o ventana minimizada: se detiene TODO el sonido (música y motor).
   // Al volver, sigue donde estaba.
-  suspender() { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); }
-  reanudar() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
+  suspender() {
+    if (this.audio) this.audio.pause();
+    if (this.ctx && this.ctx.state === 'running') this.ctx.suspend();
+  }
+  reanudar() {
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.audio && this.tema && !this.sinArchivos && this.audio.src) this.audio.play().catch(() => {});
+  }
+
+  // ---- música grabada ----
+  sonarArchivo(nombre, alTerminar = null) {
+    const a = this.audio;
+    a.loop = !alTerminar; a.onended = alTerminar;
+    a.src = RUTA_MUSICA + nombre + '.mp3';
+    if (!document.hidden) a.play().catch(() => {});
+  }
+  // tema de carrera que toca: al terminar pasa al siguiente de la lista (orden al azar en cada carrera)
+  sonarCarrera() {
+    const [normal, climax] = MUSICA_CARRERA[this.orden[this.iPista % this.orden.length]];
+    this.sonarArchivo(this.final ? climax : normal, () => { this.iPista++; this.sonarCarrera(); });
+  }
+  arrancarMusica() {
+    if (!this.audio || this.sinArchivos) return;
+    if (!this.tema) { this.audio.pause(); return; }
+    if (this.tema === 'menu') { this.sonarArchivo(MUSICA_MENU); return; }
+    this.orden = MUSICA_CARRERA.map((_, i) => i);
+    for (let i = this.orden.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [this.orden[i], this.orden[k]] = [this.orden[k], this.orden[i]]; }
+    this.iPista = 0;
+    this.sonarCarrera();
+  }
+  // última vuelta: el mismo tema, en su versión más rápida
+  ultimaVuelta() {
+    if (this.tema !== 'carrera' || this.final) return;
+    this.final = true;
+    if (this.audio && !this.sinArchivos) this.sonarCarrera();
+  }
 
   iniciar() {
     if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume(); return; }
@@ -71,6 +122,11 @@ export class Sonido {
     this.gMusica = ctx.createGain(); this.gMusica.connect(this.master);
     this.gEfectos = ctx.createGain(); this.gEfectos.connect(this.master);
     this.aplicarVolumen();
+    // música grabada: pasa por el mismo control de volumen que la generada
+    this.audio = new Audio(); this.audio.preload = 'auto';
+    this.audio.onerror = () => { this.sinArchivos = true; };   // sin archivos: queda la melodía generada
+    try { ctx.createMediaElementSource(this.audio).connect(this.gMusica); } catch { /* suena directo */ }
+    this.arrancarMusica();
     // ruido blanco
     const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -150,8 +206,9 @@ export class Sonido {
   // ------------------------------ música ------------------------------
   musica(tema) { // 'menu' | 'carrera' | null
     if (this.tema === tema) return;
-    this.tema = tema; this.paso = 0;
+    this.tema = tema; this.paso = 0; this.final = false;
     if (this.ctx) this.siguiente = this.ctx.currentTime + 0.1;
+    this.arrancarMusica();
   }
 
   nota(dest, tipo, f, t, dur, vol, filtro = 0) {
@@ -179,7 +236,8 @@ export class Sonido {
   }
 
   programar() {
-    if (!this.ctx || !this.tema || !this.musicaOn) { if (this.ctx) this.siguiente = this.ctx.currentTime + 0.1; return; }
+    // la melodía generada suena solo si la música grabada no está disponible
+    if (!this.ctx || !this.tema || !this.musicaOn || !this.sinArchivos) { if (this.ctx) this.siguiente = this.ctx.currentTime + 0.1; return; }
     const T = TEMAS[this.tema];
     const dt16 = 60 / T.bpm / 4;
     while (this.siguiente < this.ctx.currentTime + 0.15) {

@@ -536,7 +536,10 @@ function eventoMio(ev) {
   if (ev.tipo === 'vuelta') {
     if (ev.esMejor && ev.n > 1) hud.mensaje(`VUELTA RÁPIDA  ${fmt(ev.tiempo)}`, 2.5, '#c77dff');
     else hud.mensaje(`Vuelta ${ev.n}  ${fmt(ev.tiempo)}`, 2.2);
-    if (yo.cron.completas === J.vueltas - 1) setTimeout(() => hud.mensaje('ÚLTIMA VUELTA', 2.2, '#ffcf33'), 2400);
+    if (yo.cron.completas === J.vueltas - 1) {
+      setTimeout(() => hud.mensaje('ÚLTIMA VUELTA', 2.2, '#ffcf33'), 2400);
+      sonido.ultimaVuelta();       // la música pasa a su versión acelerada
+    }
     sonido.pitido(ev.esMejor);
   } else if (ev.tipo === 'fin') {
     terminarLocal();
