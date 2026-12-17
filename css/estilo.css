@@ -103,7 +103,7 @@ body.tactil #col-izq { left: max(16px, env(safe-area-inset-left)); }
 body.tactil #minimapa { right: max(16px, env(safe-area-inset-right)); }
 @media (max-height: 520px) {
   body.tactil #col-izq { top: 6px; transform: scale(.52); transform-origin: top left; }
-  body.tactil #panel-tiempos > :nth-child(4) { display: none; }   /* solo se oculta "Total" */
+  body.tactil #panel-tiempos > :nth-child(7) { display: none; }   /* solo se oculta "Mejor" */
   body.tactil #minimapa { top: 6px; transform: scale(.5); transform-origin: top right; }
   body.tactil #h-mensaje { font-size: 22px; top: 27%; }
   body.tactil #h-contrario { font-size: 22px; top: 44%; }
